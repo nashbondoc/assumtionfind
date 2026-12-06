@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import AdminAuditLog, Category, ClaimRequest, ItemComment, LostFoundItem
+from .models import (
+    AdminAuditLog,
+    Category,
+    ClaimRequest,
+    ItemComment,
+    LostFoundItem,
+    PasswordResetOTP,
+)
 
 
 @admin.register(Category)
@@ -49,3 +56,11 @@ class AdminAuditLogAdmin(admin.ModelAdmin):
     list_filter = ('action', 'target_type', 'created_at')
     search_fields = ('target_label', 'remarks', 'actor__username')
     readonly_fields = ('created_at',)
+
+
+@admin.register(PasswordResetOTP)
+class PasswordResetOTPAdmin(admin.ModelAdmin):
+    list_display = ('user', 'created_at', 'expires_at', 'is_used', 'attempts')
+    list_filter = ('is_used', 'created_at')
+    search_fields = ('user__email', 'user__username')
+    readonly_fields = ('created_at', 'expires_at')

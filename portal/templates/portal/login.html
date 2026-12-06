@@ -36,7 +36,12 @@
                 </div>
 
                 <div class="mb-3">
-                    <label for="id_password" class="form-label small fw-medium">Password</label>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="id_password" class="form-label small fw-medium mb-0">Password</label>
+                        <a href="{% url 'forgot_password' %}" id="link-forgot-password" class="small text-decoration-none fw-medium" style="color: var(--ua-navy);">
+                            Forgot Password?
+                        </a>
+                    </div>
                     {{ form.password }}
                     {% if form.password.errors %}
                         <div class="text-danger small mt-1">{{ form.password.errors|join:", " }}</div>

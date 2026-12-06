@@ -3,11 +3,19 @@ import json
 from datetime import timedelta
 
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AdminAuditLog, Category, ClaimRequest, ItemComment, LostFoundItem
+from .models import (
+    AdminAuditLog,
+    Category,
+    ClaimRequest,
+    ItemComment,
+    LostFoundItem,
+    PasswordResetOTP,
+)
 
 
 class AuthenticationTests(TestCase):
@@ -817,3 +825,152 @@ class AdminDashboardTests(TestCase):
             self.found_item.get_evidence_url(),
             'https://wboeabutwqahgahbtrmc.supabase.co/storage/v1/object/public/item-evidence/items/sample-evidence.jpg',
         )
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class PasswordResetOTPTests(TestCase):
+    def setUp(self):
+        self.student = User.objects.create_user(
+            username='student1@ua.edu.ph',
+            email='student1@ua.edu.ph',
+            password='OldPassword@2026',
+        )
+
+    def test_login_page_has_forgot_password_link(self):
+        resp = self.client.get(reverse('login'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="link-forgot-password"')
+        self.assertContains(resp, reverse('forgot_password'))
+
+    def test_step1_rejects_non_ua_email_and_hides_unregistered_ua_email(self):
+        # Non-@ua.edu.ph rejected
+        bad = self.client.post(reverse('forgot_password'), {'email': 'outsider@gmail.com'})
+        self.assertEqual(bad.status_code, 200)
+        self.assertContains(bad, 'Only official @ua.edu.ph email addresses are allowed.')
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Unregistered @ua.edu.ph redirects neutrally without leaking account existence
+        unreg = self.client.post(
+            reverse('forgot_password'),
+            {'email': 'nobody@ua.edu.ph'},
+            follow=True,
+        )
+        self.assertRedirects(unreg, reverse('forgot_password_verify'))
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(PasswordResetOTP.objects.count(), 0)
+
+    def test_full_three_step_otp_password_reset_flow(self):
+        # Step 1: Request OTP
+        r1 = self.client.post(
+            reverse('forgot_password'),
+            {'email': 'STUDENT1@UA.EDU.PH'},
+            follow=True,
+        )
+        self.assertRedirects(r1, reverse('forgot_password_verify'))
+        self.assertEqual(self.client.session.get('reset_email'), 'student1@ua.edu.ph')
+        self.assertEqual(len(mail.outbox), 1)
+
+        otp = PasswordResetOTP.objects.get(user=self.student, is_used=False)
+        self.assertEqual(len(otp.code), 6)
+        self.assertTrue(otp.code.isdigit())
+        self.assertIn(otp.code, mail.outbox[0].body)
+
+        # Step 2: Verify OTP
+        r2 = self.client.post(
+            reverse('forgot_password_verify'),
+            {'code': otp.code},
+            follow=True,
+        )
+        self.assertRedirects(r2, reverse('forgot_password_reset'))
+        self.assertEqual(self.client.session.get('reset_verified_user_id'), self.student.pk)
+
+        # Step 3: Set New Password (weak password rejected first)
+        weak = self.client.post(
+            reverse('forgot_password_reset'),
+            {'new_password1': '123456', 'new_password2': '123456'},
+        )
+        self.assertEqual(weak.status_code, 200)
+        self.assertContains(weak, 'alert-danger')
+
+        # Valid new password completes reset
+        r3 = self.client.post(
+            reverse('forgot_password_reset'),
+            {'new_password1': 'NewUaSecure@2026!', 'new_password2': 'NewUaSecure@2026!'},
+            follow=True,
+        )
+        self.assertRedirects(r3, reverse('login'))
+        self.assertContains(r3, 'Your password has been reset successfully.')
+
+        otp.refresh_from_db()
+        self.assertTrue(otp.is_used)
+        self.assertIsNone(self.client.session.get('reset_verified_user_id'))
+        self.assertIsNone(self.client.session.get('reset_email'))
+
+        # Verify new password works on /login/
+        login_resp = self.client.post(
+            reverse('login'),
+            {'email': 'student1@ua.edu.ph', 'password': 'NewUaSecure@2026!'},
+            follow=True,
+        )
+        self.assertTrue(login_resp.wsgi_request.user.is_authenticated)
+
+    def test_step3_blocks_direct_access_without_verification(self):
+        resp = self.client.get(reverse('forgot_password_reset'), follow=True)
+        self.assertRedirects(resp, reverse('forgot_password'))
+
+    def test_otp_lockout_after_five_failed_attempts_and_expiry(self):
+        self.client.post(reverse('forgot_password'), {'email': 'student1@ua.edu.ph'})
+        otp = PasswordResetOTP.objects.get(user=self.student, is_used=False)
+        wrong_code = '000000' if otp.code != '000000' else '999999'
+
+        for _ in range(5):
+            self.client.post(reverse('forgot_password_verify'), {'code': wrong_code})
+
+        otp.refresh_from_db()
+        self.assertEqual(otp.attempts, 5)
+        self.assertTrue(otp.is_used)
+
+        # Even correct code is now rejected
+        locked = self.client.post(reverse('forgot_password_verify'), {'code': otp.code})
+        self.assertEqual(locked.status_code, 200)
+        self.assertIsNone(self.client.session.get('reset_verified_user_id'))
+
+        # Expired OTP rejected
+        expired_otp = PasswordResetOTP.objects.create(
+            user=self.student,
+            code='123456',
+            expires_at=timezone.now() - timedelta(minutes=1),
+        )
+        exp_resp = self.client.post(reverse('forgot_password_verify'), {'code': '123456'})
+        self.assertEqual(exp_resp.status_code, 200)
+        expired_otp.refresh_from_db()
+        self.assertTrue(expired_otp.is_used)
+
+    def test_resend_cooldown_and_invalidation_of_previous_code(self):
+        self.client.post(reverse('forgot_password'), {'email': 'student1@ua.edu.ph'})
+        first_otp = PasswordResetOTP.objects.get(user=self.student, is_used=False)
+
+        # Immediate resend blocked by 60s cooldown
+        blocked = self.client.post(
+            reverse('forgot_password_verify'),
+            {'action': 'resend'},
+            follow=True,
+        )
+        self.assertContains(blocked, 'Please wait')
+        self.assertEqual(len(mail.outbox), 1)
+
+        # Simulate elapsed cooldown (> 60s)
+        session = self.client.session
+        session['reset_last_sent_ts'] = int(timezone.now().timestamp()) - 65
+        session.save()
+
+        allowed = self.client.post(
+            reverse('forgot_password_verify'),
+            {'action': 'resend'},
+            follow=True,
+        )
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(len(mail.outbox), 2)
+        first_otp.refresh_from_db()
+        self.assertTrue(first_otp.is_used)
+        self.assertEqual(PasswordResetOTP.objects.filter(user=self.student, is_used=False).count(), 1)

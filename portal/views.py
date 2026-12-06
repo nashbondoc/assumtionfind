@@ -1,18 +1,27 @@
+from datetime import timedelta
 from functools import wraps
+import logging
+import secrets
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.mail import send_mail
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .backends import is_allowed_ua_email
 from .forms import (
     ClaimRequestForm,
+    ForgotPasswordRequestForm,
+    ForgotPasswordResetForm,
+    ForgotPasswordVerifyForm,
     ItemCommentForm,
     LoginForm,
     LostFoundItemForm,
@@ -20,7 +29,16 @@ from .forms import (
     UA_LOGIN_DOMAIN_ERROR,
     UA_REGISTER_DOMAIN_ERROR,
 )
-from .models import AdminAuditLog, Category, ClaimRequest, ItemComment, LostFoundItem
+from .models import (
+    AdminAuditLog,
+    Category,
+    ClaimRequest,
+    ItemComment,
+    LostFoundItem,
+    PasswordResetOTP,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def staff_required(view_func):
@@ -97,6 +115,256 @@ def logout_view(request):
         logout(request)
         messages.success(request, 'You have been signed out.')
     return redirect('login')
+
+
+def _clear_password_reset_session(request):
+    for key in (
+        'reset_email',
+        'reset_verified_user_id',
+        'reset_verified_otp_id',
+        'reset_last_sent_ts',
+    ):
+        request.session.pop(key, None)
+
+
+def _issue_and_send_otp(user):
+    """Invalidate previous unused OTPs, create a fresh 6-digit code, and email it."""
+    PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
+    code = f'{secrets.randbelow(1_000_000):06d}'
+    expires_at = timezone.now() + timedelta(minutes=PasswordResetOTP.EXPIRY_MINUTES)
+    otp = PasswordResetOTP.objects.create(
+        user=user,
+        code=code,
+        expires_at=expires_at,
+    )
+
+    subject = 'UA ASSUMPTIONFIND — Your 6-Digit Password Reset Code'
+    plain_message = (
+        f'Hello,\n\n'
+        f'We received a password reset request for your UA ASSUMPTIONFIND account ({user.email}).\n\n'
+        f'Your 6-digit verification code is: {code}\n\n'
+        f'This code will expire in {PasswordResetOTP.EXPIRY_MINUTES} minutes.\n'
+        f'If you did not request this password reset, you may safely ignore this email.\n\n'
+        f'— UA ASSUMPTIONFIND • University of the Assumption'
+    )
+    html_message = (
+        f'<div style="font-family: Inter, Arial, sans-serif; max-width: 520px; margin: 0 auto; '
+        f'border: 1px solid #DEE2E6; border-top: 4px solid #C59B27; border-radius: 6px; padding: 24px; background: #FFFFFF;">'
+        f'<div style="color: #0B2545; font-weight: 700; font-size: 16px; margin-bottom: 8px;">UA ASSUMPTIONFIND</div>'
+        f'<p style="color: #374151; font-size: 14px; margin: 0 0 16px;">'
+        f'Use the 6-digit verification code below to reset your password for <strong>{user.email}</strong>:</p>'
+        f'<div style="background: #F4F6F9; border: 1px solid #DEE2E6; border-radius: 6px; padding: 16px; '
+        f'text-align: center; font-size: 32px; font-weight: 700; letter-spacing: 0.35em; color: #0B2545; margin-bottom: 16px;">'
+        f'{code}</div>'
+        f'<p style="color: #6C757D; font-size: 13px; margin: 0 0 8px;">'
+        f'This code is valid for <strong>{PasswordResetOTP.EXPIRY_MINUTES} minutes</strong> and can only be used once.</p>'
+        f'<p style="color: #6C757D; font-size: 12px; margin: 0;">'
+        f'If you did not request a password reset, you can safely ignore this message.</p>'
+        f'</div>'
+    )
+
+    try:
+        send_mail(
+            subject=subject,
+            message=plain_message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            html_message=html_message,
+            fail_silently=False,
+        )
+    except Exception:
+        logger.exception('Failed to send password reset OTP email to %s', user.email)
+
+    return otp
+
+
+def forgot_password_request(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        form = ForgotPasswordRequestForm(request.POST)
+        if form.is_valid():
+            email = form.cleaned_data['email']
+            request.session['reset_email'] = email
+            request.session.pop('reset_verified_user_id', None)
+            request.session.pop('reset_verified_otp_id', None)
+            request.session['reset_last_sent_ts'] = int(timezone.now().timestamp())
+
+            user = (
+                User.objects.filter(email__iexact=email, is_active=True)
+                .order_by('-is_superuser', '-is_staff', 'id')
+                .first()
+            )
+            if user is not None:
+                _issue_and_send_otp(user)
+
+            messages.success(
+                request,
+                'If an account exists for that @ua.edu.ph email, a 6-digit verification code has been sent (valid for 10 minutes).',
+            )
+            return redirect('forgot_password_verify')
+        messages.error(request, 'Only official @ua.edu.ph email addresses are allowed.')
+    else:
+        initial = {}
+        if request.session.get('reset_email'):
+            initial['email'] = request.session['reset_email']
+        form = ForgotPasswordRequestForm(initial=initial)
+
+    return render(request, 'portal/forgot_password.html', {'form': form})
+
+
+def forgot_password_verify(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+
+    reset_email = (request.session.get('reset_email') or '').strip().lower()
+    if not reset_email or not is_allowed_ua_email(reset_email):
+        messages.warning(request, 'Please enter your @ua.edu.ph email address to request a verification code.')
+        return redirect('forgot_password')
+
+    now_ts = int(timezone.now().timestamp())
+    last_sent_ts = int(request.session.get('reset_last_sent_ts') or 0)
+    cooldown_remaining = max(0, PasswordResetOTP.RESEND_COOLDOWN_SECONDS - (now_ts - last_sent_ts))
+
+    if request.method == 'POST':
+        if request.POST.get('action') == 'resend':
+            if cooldown_remaining > 0:
+                messages.warning(
+                    request,
+                    f'Please wait {cooldown_remaining} seconds before requesting a new code.',
+                )
+                return redirect('forgot_password_verify')
+
+            request.session['reset_last_sent_ts'] = now_ts
+            user = (
+                User.objects.filter(email__iexact=reset_email, is_active=True)
+                .order_by('-is_superuser', '-is_staff', 'id')
+                .first()
+            )
+            if user is not None:
+                _issue_and_send_otp(user)
+
+            messages.success(
+                request,
+                'If an account exists for that @ua.edu.ph email, a new 6-digit verification code has been sent.',
+            )
+            return redirect('forgot_password_verify')
+
+        form = ForgotPasswordVerifyForm(request.POST)
+        if form.is_valid():
+            submitted_code = form.cleaned_data['code']
+            user = (
+                User.objects.filter(email__iexact=reset_email, is_active=True)
+                .order_by('-is_superuser', '-is_staff', 'id')
+                .first()
+            )
+            otp = (
+                PasswordResetOTP.objects.filter(user=user, is_used=False)
+                .order_by('-created_at')
+                .first()
+                if user is not None
+                else None
+            )
+
+            if user is None or otp is None:
+                messages.error(
+                    request,
+                    'Invalid or expired verification code. Please try again or request a new code.',
+                )
+            elif otp.is_expired or otp.attempts >= PasswordResetOTP.MAX_ATTEMPTS:
+                otp.is_used = True
+                otp.save(update_fields=['is_used'])
+                messages.error(
+                    request,
+                    'This verification code has expired or reached maximum attempts. Please request a new code.',
+                )
+            elif not secrets.compare_digest(otp.code, submitted_code):
+                otp.attempts += 1
+                if otp.attempts >= PasswordResetOTP.MAX_ATTEMPTS:
+                    otp.is_used = True
+                    otp.save(update_fields=['attempts', 'is_used'])
+                    messages.error(
+                        request,
+                        'Too many failed attempts. This verification code has been invalidated—please request a new code.',
+                    )
+                else:
+                    otp.save(update_fields=['attempts'])
+                    remaining = PasswordResetOTP.MAX_ATTEMPTS - otp.attempts
+                    messages.error(
+                        request,
+                        f'Incorrect verification code. You have {remaining} attempt{"s" if remaining != 1 else ""} remaining.',
+                    )
+            else:
+                request.session['reset_verified_user_id'] = user.pk
+                request.session['reset_verified_otp_id'] = otp.pk
+                messages.success(request, 'Verification code confirmed. Please set your new password.')
+                return redirect('forgot_password_reset')
+        else:
+            messages.error(request, 'Please enter a valid 6-digit numeric verification code.')
+    else:
+        form = ForgotPasswordVerifyForm()
+
+    return render(
+        request,
+        'portal/forgot_password_verify.html',
+        {
+            'form': form,
+            'reset_email': reset_email,
+            'cooldown_remaining': cooldown_remaining,
+        },
+    )
+
+
+def forgot_password_reset(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+
+    verified_user_id = request.session.get('reset_verified_user_id')
+    verified_otp_id = request.session.get('reset_verified_otp_id')
+    if not verified_user_id or not verified_otp_id:
+        messages.warning(request, 'Please verify your 6-digit email code before resetting your password.')
+        return redirect('forgot_password')
+
+    user = User.objects.filter(pk=verified_user_id, is_active=True).first()
+    otp = PasswordResetOTP.objects.filter(pk=verified_otp_id, user=user).first() if user else None
+
+    if user is None or otp is None or not otp.is_valid:
+        _clear_password_reset_session(request)
+        messages.error(
+            request,
+            'Your password reset verification session has expired. Please request a new code.',
+        )
+        return redirect('forgot_password')
+
+    if request.method == 'POST':
+        form = ForgotPasswordResetForm(request.POST, user=user)
+        if form.is_valid():
+            user.set_password(form.cleaned_data['new_password1'])
+            user.save(update_fields=['password'])
+
+            otp.is_used = True
+            otp.save(update_fields=['is_used'])
+            PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
+            _clear_password_reset_session(request)
+
+            messages.success(
+                request,
+                'Your password has been reset successfully. You may now sign in with your new password.',
+            )
+            return redirect('login')
+        messages.error(request, 'Please correct the password errors below.')
+    else:
+        form = ForgotPasswordResetForm(user=user)
+
+    return render(
+        request,
+        'portal/forgot_password_reset.html',
+        {
+            'form': form,
+            'reset_email': user.email,
+        },
+    )
 
 
 @login_required

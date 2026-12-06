@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 
 from .backends import is_allowed_ua_email
@@ -327,3 +328,100 @@ class ItemCommentForm(forms.ModelForm):
         if len(message) < 3:
             raise forms.ValidationError('Comment must be at least 3 characters long.')
         return message
+
+
+class ForgotPasswordRequestForm(forms.Form):
+    email = forms.EmailField(
+        label='UA Email Address',
+        widget=forms.EmailInput(
+            attrs={
+                'id': 'id_email',
+                'class': 'form-control',
+                'placeholder': 'name@ua.edu.ph',
+                'autocomplete': 'email',
+                'autofocus': True,
+            }
+        ),
+        error_messages={
+            'required': 'Please enter your official @ua.edu.ph email address.',
+            'invalid': 'Only official @ua.edu.ph email addresses are allowed.',
+        },
+    )
+
+    def clean_email(self):
+        email = (self.cleaned_data.get('email') or '').strip().lower()
+        if not is_allowed_ua_email(email):
+            raise forms.ValidationError('Only official @ua.edu.ph email addresses are allowed.')
+        return email
+
+
+class ForgotPasswordVerifyForm(forms.Form):
+    code = forms.CharField(
+        label='6-Digit Verification Code',
+        max_length=12,
+        widget=forms.TextInput(
+            attrs={
+                'id': 'id_otp_code',
+                'class': 'form-control text-center fw-bold fs-4',
+                'placeholder': '000000',
+                'inputmode': 'numeric',
+                'autocomplete': 'one-time-code',
+                'maxlength': '6',
+                'style': 'letter-spacing: 0.45em;',
+                'autofocus': True,
+            }
+        ),
+    )
+
+    def clean_code(self):
+        raw_code = (self.cleaned_data.get('code') or '').strip()
+        digits = ''.join(raw_code.split())
+        if len(digits) != 6 or not digits.isdigit():
+            raise forms.ValidationError('Please enter a valid 6-digit numeric verification code.')
+        return digits
+
+
+class ForgotPasswordResetForm(forms.Form):
+    new_password1 = forms.CharField(
+        label='New Password',
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={
+                'id': 'id_new_password1',
+                'class': 'form-control',
+                'placeholder': 'Enter your new password',
+                'autocomplete': 'new-password',
+                'autofocus': True,
+            }
+        ),
+    )
+    new_password2 = forms.CharField(
+        label='Confirm New Password',
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={
+                'id': 'id_new_password2',
+                'class': 'form-control',
+                'placeholder': 'Re-enter your new password',
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_new_password1(self):
+        password = self.cleaned_data.get('new_password1')
+        if password:
+            validate_password(password, user=self.user)
+        return password
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password1 = cleaned_data.get('new_password1')
+        password2 = cleaned_data.get('new_password2')
+        if password1 and password2 and password1 != password2:
+            self.add_error('new_password2', 'The two password fields did not match.')
+        return cleaned_data
