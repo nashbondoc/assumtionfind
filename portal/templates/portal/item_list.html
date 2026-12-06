@@ -144,7 +144,7 @@
 </div>
 
 <!-- Items Grid -->
-<div id="items-grid-wrapper">
+<div id="items-grid-wrapper" data-is-staff="{% if user.is_staff %}true{% else %}false{% endif %}">
     {% if items %}
         <div class="row g-3" id="items-grid">
             {% for item in items %}
@@ -276,6 +276,98 @@
 {% endblock %}
 
 {% block extra_js %}
+{% if user.is_staff %}
+<script>
+window.UA_ADMIN_ITEM_CONTROLS = {
+    renderButtons: function (item, escapeHtml) {
+        const markReturnedBtn = (item.can_manage && item.status !== "RETURNED")
+            ? `<button type="button" class="btn btn-outline-success btn-sm flex-grow-1 btn-mark-returned" data-item-id="${item.id}" data-tracking-code="${escapeHtml(item.tracking_code)}">
+                    <i class="bi bi-check2-circle me-1"></i>Mark Returned
+               </button>`
+            : "";
+
+        const adminDropdownHtml = item.can_manage
+            ? `<div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">
+                        <i class="bi bi-three-dots-vertical"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu">
+                        <li>
+                            <a class="dropdown-item" href="${escapeHtml(item.detail_url)}">
+                                <i class="bi bi-qr-code"></i>View Details &amp; QR
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="${escapeHtml(item.edit_url)}">
+                                <i class="bi bi-pencil-square"></i>Edit Item
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <a class="dropdown-item text-danger" href="${escapeHtml(item.delete_url)}">
+                                <i class="bi bi-trash"></i>Delete Item
+                            </a>
+                        </li>
+                    </ul>
+               </div>`
+            : "";
+
+        return {
+            markReturnedBtn: markReturnedBtn,
+            adminDropdownHtml: adminDropdownHtml,
+            detailsBtnLabel: "Details"
+        };
+    },
+    bindMarkReturned: function (gridWrapper, getCsrfToken, showFeedback) {
+        gridWrapper.addEventListener("click", async function (e) {
+            const button = e.target.closest(".btn-mark-returned");
+            if (!button) {
+                return;
+            }
+
+            const itemId = button.dataset.itemId;
+            const trackingCode = button.dataset.trackingCode || "";
+            const originalHtml = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Updating...`;
+
+            try {
+                const response = await fetch(`/api/items/${itemId}/`, {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCsrfToken(),
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify({ status: "RETURNED" })
+                });
+                const payload = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(payload.error || "Could not update item status.");
+                }
+
+                const card = gridWrapper.querySelector(`[data-item-card="${itemId}"]`);
+                if (card) {
+                    const badge = card.querySelector("[data-status-badge]");
+                    if (badge) {
+                        badge.className = "badge text-bg-success";
+                        badge.textContent = "Returned";
+                    }
+                    button.remove();
+                }
+
+                showFeedback(`Item ${trackingCode} marked as Returned.`, "success");
+            } catch (err) {
+                button.disabled = false;
+                button.innerHTML = originalHtml;
+                showFeedback(err.message || "Failed to update status.", "danger");
+            }
+        });
+    }
+};
+</script>
+{% endif %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     const filterForm = document.getElementById("item-filter-form");
@@ -287,6 +379,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const gridWrapper = document.getElementById("items-grid-wrapper");
     const countLabel = document.getElementById("items-count-label");
     const feedbackEl = document.getElementById("api-feedback");
+    const adminControls = window.UA_ADMIN_ITEM_CONTROLS || null;
 
     let debounceTimer = null;
     let activeController = null;
@@ -364,45 +457,13 @@ document.addEventListener("DOMContentLoaded", function () {
                     <span class="small mt-1">No photo uploaded</span>
                </div>`;
 
-        {% if user.is_staff %}
-        const markReturnedBtn = (item.can_manage && item.status !== "RETURNED")
-            ? `<button type="button" class="btn btn-outline-success btn-sm flex-grow-1 btn-mark-returned" data-item-id="${item.id}" data-tracking-code="${escapeHtml(item.tracking_code)}">
-                    <i class="bi bi-check2-circle me-1"></i>Mark Returned
-               </button>`
-            : "";
-
-        const adminDropdownHtml = item.can_manage
-            ? `<div class="dropdown">
-                    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">
-                        <i class="bi bi-three-dots-vertical"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu">
-                        <li>
-                            <a class="dropdown-item" href="${escapeHtml(item.detail_url)}">
-                                <i class="bi bi-qr-code"></i>View Details &amp; QR
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="${escapeHtml(item.edit_url)}">
-                                <i class="bi bi-pencil-square"></i>Edit Item
-                            </a>
-                        </li>
-                        <li><hr class="dropdown-divider my-1"></li>
-                        <li>
-                            <a class="dropdown-item text-danger" href="${escapeHtml(item.delete_url)}">
-                                <i class="bi bi-trash"></i>Delete Item
-                            </a>
-                        </li>
-                    </ul>
-               </div>`
-            : "";
-
-        const detailsBtnLabel = "Details";
-        {% else %}
-        const markReturnedBtn = "";
-        const adminDropdownHtml = "";
-        const detailsBtnLabel = `<i class="bi bi-chat-dots me-1"></i>View &amp; Comment`;
-        {% endif %}
+        const controls = adminControls
+            ? adminControls.renderButtons(item, escapeHtml)
+            : {
+                markReturnedBtn: "",
+                adminDropdownHtml: "",
+                detailsBtnLabel: `<i class="bi bi-chat-dots me-1"></i>View &amp; Comment`
+            };
 
         return `
             <div class="col-12 col-md-6 col-lg-4" data-item-card="${item.id}">
@@ -430,9 +491,9 @@ document.addEventListener("DOMContentLoaded", function () {
                         <div class="border-top pt-2 mt-auto d-flex flex-column gap-2 small text-muted">
                             <div><i class="bi bi-geo-alt me-1"></i>${escapeHtml(item.location)}</div>
                             <div class="d-flex flex-wrap gap-2">
-                                ${markReturnedBtn}
-                                <a href="${escapeHtml(item.detail_url)}" class="btn btn-outline-secondary btn-sm flex-grow-1">${detailsBtnLabel}</a>
-                                ${adminDropdownHtml}
+                                ${controls.markReturnedBtn}
+                                <a href="${escapeHtml(item.detail_url)}" class="btn btn-outline-secondary btn-sm flex-grow-1">${controls.detailsBtnLabel}</a>
+                                ${controls.adminDropdownHtml}
                             </div>
                         </div>
                     </div>
@@ -479,7 +540,7 @@ document.addEventListener("DOMContentLoaded", function () {
         try {
             const response = await fetch(apiUrl, {
                 headers: { "Accept": "application/json" },
-                signal: activeController.signal,
+                signal: activeController.signal
             });
             if (!response.ok) {
                 throw new Error("Failed to load items.");
@@ -537,7 +598,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
     clearBtn.addEventListener("click", resetFilters);
 
-    // Quick Filter Dropdown items
     document.querySelectorAll(".js-quick-filter").forEach(function (btn) {
         btn.addEventListener("click", function () {
             statusSelect.value = btn.dataset.status || "";
@@ -546,54 +606,9 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
-    {% if user.is_staff %}
-    // Admin-only event delegation for asynchronous status update
-    gridWrapper.addEventListener("click", async function (e) {
-        const button = e.target.closest(".btn-mark-returned");
-        if (!button) {
-            return;
-        }
-
-        const itemId = button.dataset.itemId;
-        const trackingCode = button.dataset.trackingCode || "";
-        const originalHtml = button.innerHTML;
-        button.disabled = true;
-        button.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Updating...`;
-
-        try {
-            const response = await fetch(`/api/items/${itemId}/`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": getCsrfToken(),
-                    "Accept": "application/json",
-                },
-                body: JSON.stringify({ status: "RETURNED" }),
-            });
-            const payload = await response.json();
-
-            if (!response.ok) {
-                throw new Error(payload.error || "Could not update item status.");
-            }
-
-            const card = gridWrapper.querySelector(`[data-item-card="${itemId}"]`);
-            if (card) {
-                const badge = card.querySelector("[data-status-badge]");
-                if (badge) {
-                    badge.className = "badge text-bg-success";
-                    badge.textContent = "Returned";
-                }
-                button.remove();
-            }
-
-            showFeedback(`Item ${trackingCode} marked as Returned.`, "success");
-        } catch (err) {
-            button.disabled = false;
-            button.innerHTML = originalHtml;
-            showFeedback(err.message || "Failed to update status.", "danger");
-        }
-    });
-    {% endif %}
+    if (adminControls) {
+        adminControls.bindMarkReturned(gridWrapper, getCsrfToken, showFeedback);
+    }
 });
 </script>
 {% endblock %}
