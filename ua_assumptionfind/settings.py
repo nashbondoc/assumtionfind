@@ -183,6 +183,10 @@ LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 
+AUTHENTICATION_BACKENDS = [
+    'portal.backends.UAEmailAuthBackend',
+]
+
 MESSAGE_TAGS = {
     message_constants.DEBUG: 'secondary',
     message_constants.INFO: 'info',

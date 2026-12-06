@@ -104,6 +104,55 @@
                 </div>
             </div>
         </div>
+
+        <!-- Comments & Inquiries Section -->
+        <div class="portal-card p-3 p-sm-4 mt-4" id="item-comments">
+            <h2 class="h6 fw-semibold mb-3" style="color: var(--ua-navy);">
+                <i class="bi bi-chat-left-text me-1" style="color: var(--ua-gold);"></i>Comments &amp; Inquiries ({{ comments|length }})
+            </h2>
+
+            {% if comments %}
+                <div class="d-flex flex-column gap-2 mb-3">
+                    {% for comment in comments %}
+                        <div class="p-3 bg-light border rounded small d-flex flex-column flex-sm-row justify-content-between align-items-start gap-2">
+                            <div class="text-break-safe">
+                                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                    <strong style="color: var(--ua-navy);">{{ comment.author.email|default:comment.author.username }}</strong>
+                                    {% if comment.author.is_staff %}
+                                        <span class="badge bg-warning text-dark">Admin</span>
+                                    {% endif %}
+                                    <span class="text-muted" style="font-size: 0.74rem;">&bull; {{ comment.created_at|date:"M d, Y g:i A" }}</span>
+                                </div>
+                                <div class="text-secondary">{{ comment.message }}</div>
+                            </div>
+                            {% if can_manage %}
+                                <form method="post" action="{% url 'item_comment_delete' comment.pk %}" class="m-0 flex-shrink-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{% url 'item_detail' item.pk %}#item-comments">
+                                    <button type="submit" id="btn-delete-comment-{{ comment.pk }}" class="btn btn-outline-danger btn-sm">
+                                        <i class="bi bi-trash me-1"></i>Remove
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-muted mb-3">No comments yet. Ask a question or provide identifying details below.</p>
+            {% endif %}
+
+            <form method="post" action="{% url 'item_comment_create' item.pk %}" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'item_detail' item.pk %}#item-comments">
+                <div class="mb-2">
+                    <label for="id_comment_message" class="form-label small fw-medium">Post a Comment / Inquiry</label>
+                    {{ comment_form.message }}
+                </div>
+                <button type="submit" id="btn-post-comment" class="btn btn-navy btn-sm mobile-full-width">
+                    <i class="bi bi-send me-1"></i>Post Comment
+                </button>
+            </form>
+        </div>
     </div>
 
     <!-- Right Column: QR Tracking Card & Claims Section -->

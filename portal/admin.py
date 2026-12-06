@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AdminAuditLog, Category, ClaimRequest, LostFoundItem
+from .models import AdminAuditLog, Category, ClaimRequest, ItemComment, LostFoundItem
 
 
 @admin.register(Category)
@@ -33,6 +33,14 @@ class ClaimRequestAdmin(admin.ModelAdmin):
     list_filter = ('status', 'submitted_at')
     search_fields = ('claim_code', 'item__tracking_code', 'item__title', 'claimant__username')
     readonly_fields = ('claim_code', 'submitted_at')
+
+
+@admin.register(ItemComment)
+class ItemCommentAdmin(admin.ModelAdmin):
+    list_display = ('item', 'author', 'created_at', 'message')
+    list_filter = ('created_at',)
+    search_fields = ('item__tracking_code', 'item__title', 'author__email', 'message')
+    readonly_fields = ('created_at',)
 
 
 @admin.register(AdminAuditLog)

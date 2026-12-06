@@ -10,8 +10,17 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .forms import ClaimRequestForm, LoginForm, LostFoundItemForm, RegisterForm
-from .models import AdminAuditLog, Category, ClaimRequest, LostFoundItem
+from .backends import is_allowed_ua_email
+from .forms import (
+    ClaimRequestForm,
+    ItemCommentForm,
+    LoginForm,
+    LostFoundItemForm,
+    RegisterForm,
+    UA_LOGIN_DOMAIN_ERROR,
+    UA_REGISTER_DOMAIN_ERROR,
+)
+from .models import AdminAuditLog, Category, ClaimRequest, ItemComment, LostFoundItem
 
 
 def staff_required(view_func):
@@ -31,11 +40,12 @@ def login_view(request):
         return redirect('dashboard')
 
     if request.method == 'POST':
+        submitted_email = (request.POST.get('email') or '').strip()
         form = LoginForm(request, data=request.POST)
         if form.is_valid():
             user = form.get_user()
-            login(request, user)
-            messages.success(request, f'Welcome back, {user.username}!')
+            login(request, user, backend='portal.backends.UAEmailAuthBackend')
+            messages.success(request, f'Welcome back, {user.email or user.username}!')
             next_url = request.POST.get('next') or request.GET.get('next')
             if next_url and url_has_allowed_host_and_scheme(
                 next_url,
@@ -44,7 +54,10 @@ def login_view(request):
             ):
                 return redirect(next_url)
             return redirect('dashboard')
-        messages.error(request, 'Invalid username or password. Please try again.')
+        if submitted_email and not is_allowed_ua_email(submitted_email):
+            messages.error(request, UA_LOGIN_DOMAIN_ERROR)
+        else:
+            messages.error(request, 'Invalid @ua.edu.ph email address or password. Please try again.')
     else:
         form = LoginForm(request)
 
@@ -60,15 +73,19 @@ def register_view(request):
         return redirect('dashboard')
 
     if request.method == 'POST':
+        submitted_email = (request.POST.get('email') or '').strip()
         form = RegisterForm(request.POST)
         if form.is_valid():
             user = form.save()
             messages.success(
                 request,
-                f'Account created for "{user.username}". You may now sign in.',
+                f'Account created for "{user.email}". You may now sign in with your @ua.edu.ph email.',
             )
             return redirect('login')
-        messages.error(request, 'Please correct the errors below to complete registration.')
+        if submitted_email and not is_allowed_ua_email(submitted_email):
+            messages.error(request, UA_REGISTER_DOMAIN_ERROR)
+        else:
+            messages.error(request, 'Please correct the errors below to complete registration.')
     else:
         form = RegisterForm()
 
@@ -84,6 +101,10 @@ def logout_view(request):
 
 @login_required
 def dashboard(request):
+    recent_items = (
+        LostFoundItem.objects.select_related('category', 'reported_by')
+        .prefetch_related('comments__author')[:8]
+    )
     context = {
         'total_items': LostFoundItem.objects.count(),
         'unclaimed_items': LostFoundItem.objects.filter(
@@ -95,7 +116,8 @@ def dashboard(request):
         'returned_items': LostFoundItem.objects.filter(
             status=LostFoundItem.STATUS_RETURNED
         ).count(),
-        'recent_items': LostFoundItem.objects.select_related('category', 'reported_by')[:8],
+        'recent_items': recent_items,
+        'comment_form': ItemCommentForm(),
     }
     return render(request, 'portal/dashboard.html', context)
 
@@ -148,8 +170,9 @@ def admin_dashboard(request):
     if master_verification:
         master_items = master_items.filter(verification_status=master_verification)
 
-    # 3. User & Role Management + Recent Audit Log
+    # 3. User & Role Management, Recent Comments Moderation + Recent Audit Log
     users_list = User.objects.order_by('-is_superuser', '-is_staff', 'username')
+    recent_comments = ItemComment.objects.select_related('item', 'author').order_by('-created_at')[:30]
     audit_logs = AdminAuditLog.objects.select_related('actor')[:25]
 
     active_tab = request.GET.get('tab', 'items')
@@ -177,6 +200,7 @@ def admin_dashboard(request):
             [master_q, master_status, master_category, master_verification]
         ),
         'users_list': users_list,
+        'recent_comments': recent_comments,
         'audit_logs': audit_logs,
         'active_tab': active_tab,
     }
@@ -400,11 +424,15 @@ def item_list(request):
 
 @login_required
 def item_create(request):
+    is_admin = request.user.is_staff or request.user.is_superuser
     if request.method == 'POST':
-        form = LostFoundItemForm(request.POST, request.FILES)
+        form = LostFoundItemForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             item = form.save(commit=False)
             item.reported_by = request.user
+            if not is_admin:
+                item.status = LostFoundItem.STATUS_UNCLAIMED
+                item.verification_status = LostFoundItem.VERIFICATION_PENDING
             item.save()
             messages.success(
                 request,
@@ -413,7 +441,7 @@ def item_create(request):
             return redirect('item_detail', pk=item.pk)
         messages.error(request, 'Please correct the errors below before submitting.')
     else:
-        form = LostFoundItemForm()
+        form = LostFoundItemForm(user=request.user)
 
     return render(
         request,
@@ -428,10 +456,12 @@ def item_create(request):
 @login_required
 def item_detail(request, pk):
     item = get_object_or_404(
-        LostFoundItem.objects.select_related('category', 'reported_by'),
+        LostFoundItem.objects.select_related('category', 'reported_by').prefetch_related(
+            'comments__author'
+        ),
         pk=pk,
     )
-    can_manage = request.user.is_staff or item.reported_by_id == request.user.id
+    can_manage = request.user.is_staff or request.user.is_superuser
 
     if request.method == 'POST':
         if item.status == LostFoundItem.STATUS_RETURNED:
@@ -492,6 +522,8 @@ def item_detail(request, pk):
         'claims': claims,
         'approved_claim': approved_claim,
         'claim_form': claim_form,
+        'comments': item.comments.all(),
+        'comment_form': ItemCommentForm(),
         'has_pending_claim': has_pending_claim,
         'item_qr_payload': item_qr_payload,
     }
@@ -499,14 +531,71 @@ def item_detail(request, pk):
 
 
 @login_required
+@require_POST
+def item_comment_create(request, pk):
+    item = get_object_or_404(LostFoundItem, pk=pk)
+    form = ItemCommentForm(request.POST)
+    if form.is_valid():
+        comment = form.save(commit=False)
+        comment.item = item
+        comment.author = request.user
+        comment.save()
+        messages.success(
+            request,
+            f'Your comment on {item.tracking_code} has been posted.',
+        )
+    else:
+        messages.error(request, 'Comment must be at least 3 characters long.')
+
+    next_url = request.POST.get('next', '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect(f"{reverse('item_detail', args=[item.pk])}#item-comments")
+
+
+@login_required
+@staff_required
+@require_POST
+def item_comment_delete(request, pk):
+    comment = get_object_or_404(
+        ItemComment.objects.select_related('item', 'author'),
+        pk=pk,
+    )
+    item = comment.item
+    author_label = comment.author.email or comment.author.username
+    snippet = comment.message[:120]
+    comment.delete()
+
+    AdminAuditLog.objects.create(
+        actor=request.user,
+        action=AdminAuditLog.ACTION_COMMENT_DELETED,
+        target_type='ItemComment',
+        target_label=f'{item.tracking_code} (by {author_label})',
+        remarks=f'Removed comment: "{snippet}"',
+    )
+    messages.success(request, f'Comment by {author_label} has been removed.')
+
+    next_url = request.POST.get('next', '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect(f"{reverse('item_detail', args=[item.pk])}#item-comments")
+
+
+@login_required
+@staff_required
 def item_update(request, pk):
     item = get_object_or_404(LostFoundItem, pk=pk)
-    if not (request.user.is_staff or item.reported_by_id == request.user.id):
-        messages.warning(request, 'You do not have permission to edit this item.')
-        return redirect('item_detail', pk=item.pk)
 
     if request.method == 'POST':
-        form = LostFoundItemForm(request.POST, request.FILES, instance=item)
+        form = LostFoundItemForm(request.POST, request.FILES, instance=item, user=request.user)
         if form.is_valid():
             updated_item = form.save()
             messages.success(
@@ -516,7 +605,7 @@ def item_update(request, pk):
             return redirect('item_detail', pk=updated_item.pk)
         messages.error(request, 'Please correct the errors below before saving changes.')
     else:
-        form = LostFoundItemForm(instance=item)
+        form = LostFoundItemForm(instance=item, user=request.user)
 
     return render(
         request,
@@ -530,14 +619,12 @@ def item_update(request, pk):
 
 
 @login_required
+@staff_required
 def item_delete(request, pk):
     item = get_object_or_404(
         LostFoundItem.objects.select_related('category', 'reported_by'),
         pk=pk,
     )
-    if not (request.user.is_staff or item.reported_by_id == request.user.id):
-        messages.warning(request, 'You do not have permission to delete this item.')
-        return redirect('item_detail', pk=item.pk)
 
     if request.method == 'POST':
         tracking_code = item.tracking_code
@@ -553,6 +640,7 @@ def item_delete(request, pk):
 
 
 @login_required
+@staff_required
 @require_POST
 def claim_update_status(request, pk):
     claim = get_object_or_404(
@@ -560,10 +648,6 @@ def claim_update_status(request, pk):
         pk=pk,
     )
     item = claim.item
-
-    if not (request.user.is_staff or item.reported_by_id == request.user.id):
-        messages.warning(request, 'You do not have permission to update this claim.')
-        return redirect('item_detail', pk=item.pk)
 
     new_status = (request.POST.get('status') or request.POST.get('action') or '').upper()
     remarks = (request.POST.get('remarks') or '').strip()
@@ -576,14 +660,13 @@ def claim_update_status(request, pk):
         item.status = LostFoundItem.STATUS_RETURNED
         item.verification_status = LostFoundItem.VERIFICATION_VERIFIED
         item.save(update_fields=['status', 'verification_status', 'updated_at'])
-        if request.user.is_staff:
-            AdminAuditLog.objects.create(
-                actor=request.user,
-                action=AdminAuditLog.ACTION_CLAIM_APPROVED,
-                target_type='ClaimRequest',
-                target_label=f'{claim.claim_code} ({item.tracking_code} -> {claim.claimant.username})',
-                remarks=remarks or 'Approved via item detail view.',
-            )
+        AdminAuditLog.objects.create(
+            actor=request.user,
+            action=AdminAuditLog.ACTION_CLAIM_APPROVED,
+            target_type='ClaimRequest',
+            target_label=f'{claim.claim_code} ({item.tracking_code} -> {claim.claimant.email or claim.claimant.username})',
+            remarks=remarks or 'Approved via item detail view.',
+        )
         messages.success(
             request,
             f'Claim {claim.claim_code} approved for pickup. Item {item.tracking_code} is now marked as Returned.',
@@ -599,14 +682,13 @@ def claim_update_status(request, pk):
         if not has_active_claims and item.status == LostFoundItem.STATUS_PENDING:
             item.status = LostFoundItem.STATUS_UNCLAIMED
             item.save(update_fields=['status', 'updated_at'])
-        if request.user.is_staff:
-            AdminAuditLog.objects.create(
-                actor=request.user,
-                action=AdminAuditLog.ACTION_CLAIM_REJECTED,
-                target_type='ClaimRequest',
-                target_label=f'{claim.claim_code} ({item.tracking_code} -> {claim.claimant.username})',
-                remarks=remarks or 'Rejected via item detail view.',
-            )
+        AdminAuditLog.objects.create(
+            actor=request.user,
+            action=AdminAuditLog.ACTION_CLAIM_REJECTED,
+            target_type='ClaimRequest',
+            target_label=f'{claim.claim_code} ({item.tracking_code} -> {claim.claimant.email or claim.claimant.username})',
+            remarks=remarks or 'Rejected via item detail view.',
+        )
         messages.info(request, f'Claim {claim.claim_code} has been rejected.')
     else:
         messages.error(request, 'Invalid claim status action.')

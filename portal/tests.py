@@ -7,59 +7,88 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AdminAuditLog, Category, ClaimRequest, LostFoundItem
+from .models import AdminAuditLog, Category, ClaimRequest, ItemComment, LostFoundItem
 
 
 class AuthenticationTests(TestCase):
     def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin@ua.edu.ph',
+            password='Admin@2026',
+            email='admin@ua.edu.ph',
+            is_staff=True,
+            is_superuser=True,
+        )
         self.student = User.objects.create_user(
             username='student1',
             password='student123',
             email='student1@ua.edu.ph',
         )
 
-    def test_login_page_renders_required_elements_and_styles(self):
+    def test_login_page_renders_email_only_elements_and_styles(self):
         response = self.client.get(reverse('login'))
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         for token in [
-            'id="id_username"',
+            'id="id_email"',
             'id="id_password"',
             'id="btn-login"',
-            'admin123',
-            'student123',
+            'admin@ua.edu.ph',
+            'Admin@2026',
+            'student1@ua.edu.ph',
             '@keyframes fadeUp',
             '.portal-card',
             'UA ASSUMPTIONFIND',
             'C-PEITEL2B',
         ]:
             self.assertIn(token, html)
+        self.assertNotIn('id="id_username"', html)
 
-    def test_register_page_renders_required_elements(self):
+    def test_register_page_renders_email_only_elements(self):
         response = self.client.get(reverse('register'))
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        for token in ['id="id_username"', 'id="btn-register"', 'admin123', 'student123']:
+        for token in ['id="id_email"', 'id="btn-register"', 'admin@ua.edu.ph', 'student1@ua.edu.ph']:
             self.assertIn(token, html)
+        self.assertNotIn('id="id_username"', html)
+
+    def test_login_rejects_non_ua_email_and_plain_username(self):
+        expected_error = 'Only official @ua.edu.ph email addresses are allowed to sign in.'
+
+        r_gmail = self.client.post(
+            reverse('login'),
+            {'email': 'student1@gmail.com', 'password': 'student123'},
+        )
+        self.assertEqual(r_gmail.status_code, 200)
+        self.assertContains(r_gmail, expected_error)
+        self.assertFalse(r_gmail.wsgi_request.user.is_authenticated)
+
+        r_username = self.client.post(
+            reverse('login'),
+            {'email': 'student1', 'password': 'student123'},
+        )
+        self.assertEqual(r_username.status_code, 200)
+        self.assertContains(r_username, expected_error)
+        self.assertFalse(r_username.wsgi_request.user.is_authenticated)
 
     def test_invalid_login_shows_error_alert(self):
         response = self.client.post(
             reverse('login'),
-            {'username': 'student1', 'password': 'wrongpassword'},
+            {'email': 'student1@ua.edu.ph', 'password': 'wrongpassword'},
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'alert-danger')
 
-    def test_valid_login_and_logout_flow(self):
+    def test_valid_email_login_case_insensitive_and_logout_flow(self):
         response = self.client.post(
             reverse('login'),
-            {'username': 'student1', 'password': 'student123'},
+            {'email': 'STUDENT1@UA.EDU.PH', 'password': 'student123'},
             follow=True,
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="btn-logout"')
         self.assertContains(response, 'id="nav-create-item"')
-        self.assertContains(response, 'student1')
+        self.assertContains(response, 'student1@ua.edu.ph')
         self.assertContains(response, 'alert-success')
 
         logout_response = self.client.post(reverse('logout'), follow=True)
@@ -67,22 +96,55 @@ class AuthenticationTests(TestCase):
         self.assertRedirects(logout_response, reverse('login'))
         self.assertContains(logout_response, 'You have been signed out.')
 
-    def test_register_creates_user_and_redirects_to_login(self):
-        response = self.client.post(
+    def test_admin_email_login_accesses_admin_dashboard(self):
+        resp = self.client.post(
+            reverse('login'),
+            {'email': 'admin@ua.edu.ph', 'password': 'Admin@2026'},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        admin_resp = self.client.get(reverse('admin_dashboard'))
+        self.assertEqual(admin_resp.status_code, 200)
+
+    def test_register_rejects_non_ua_email_and_accepts_ua_email(self):
+        bad_resp = self.client.post(
             reverse('register'),
             {
-                'username': 'newstudent',
+                'email': 'outsider@gmail.com',
+                'first_name': 'Out',
+                'last_name': 'Sider',
+                'password1': 'UaPortal2026!',
+                'password2': 'UaPortal2026!',
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertContains(bad_resp, 'Only official @ua.edu.ph email addresses are allowed to register.')
+        self.assertFalse(User.objects.filter(email='outsider@gmail.com').exists())
+
+        ok_resp = self.client.post(
+            reverse('register'),
+            {
+                'email': 'MSantos@UA.EDU.PH',
                 'first_name': 'Maria',
                 'last_name': 'Santos',
-                'email': 'msantos@ua.edu.ph',
                 'password1': 'UaPortal2026!',
                 'password2': 'UaPortal2026!',
             },
             follow=True,
         )
-        self.assertRedirects(response, reverse('login'))
-        self.assertTrue(User.objects.filter(username='newstudent').exists())
-        self.assertContains(response, 'alert-success')
+        self.assertRedirects(ok_resp, reverse('login'))
+        created_user = User.objects.get(email='msantos@ua.edu.ph')
+        self.assertEqual(created_user.username, 'msantos@ua.edu.ph')
+        self.assertContains(ok_resp, 'alert-success')
+
+        # Confirm newly registered user can immediately sign in with email only
+        login_resp = self.client.post(
+            reverse('login'),
+            {'email': 'msantos@ua.edu.ph', 'password': 'UaPortal2026!'},
+            follow=True,
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertTrue(login_resp.wsgi_request.user.is_authenticated)
 
 
 class PortalCrudAndClaimsTests(TestCase):
@@ -215,18 +277,19 @@ class PortalCrudAndClaimsTests(TestCase):
         self.assertContains(ok_resp, 'qrcode.min.js')
 
     def test_item_update_permissions_and_save(self):
-        # Unauthorized student blocked
-        self.client.force_login(self.other_student)
-        blocked = self.client.get(reverse('item_update', args=[self.item.pk]), follow=True)
-        self.assertRedirects(blocked, reverse('item_detail', args=[self.item.pk]))
-        self.assertContains(blocked, 'You do not have permission to edit this item.')
-        self.assertNotContains(blocked, 'id="btn-edit-item"')
-
-        # Owner can update
+        # Regular user (even original reporter) gets 403 Forbidden and sees no Edit/Delete buttons
         self.client.force_login(self.owner)
         detail = self.client.get(reverse('item_detail', args=[self.item.pk]))
-        self.assertContains(detail, 'id="btn-edit-item"')
-        self.assertContains(detail, 'id="btn-delete-item"')
+        self.assertNotContains(detail, 'id="btn-edit-item"')
+        self.assertNotContains(detail, 'id="btn-delete-item"')
+        blocked = self.client.get(reverse('item_update', args=[self.item.pk]))
+        self.assertEqual(blocked.status_code, 403)
+
+        # Admin can see Edit/Delete buttons and update item
+        self.client.force_login(self.admin)
+        admin_detail = self.client.get(reverse('item_detail', args=[self.item.pk]))
+        self.assertContains(admin_detail, 'id="btn-edit-item"')
+        self.assertContains(admin_detail, 'id="btn-delete-item"')
 
         updated = self.client.post(
             reverse('item_update', args=[self.item.pk]),
@@ -248,10 +311,10 @@ class PortalCrudAndClaimsTests(TestCase):
         self.assertEqual(self.item.location, 'UA Library 2F')
 
     def test_item_delete_permissions_and_confirmation(self):
-        self.client.force_login(self.other_student)
-        blocked = self.client.post(reverse('item_delete', args=[self.item.pk]), follow=True)
-        self.assertRedirects(blocked, reverse('item_detail', args=[self.item.pk]))
-        self.assertContains(blocked, 'You do not have permission to delete this item.')
+        # Regular user (even original reporter) gets 403 Forbidden on delete
+        self.client.force_login(self.owner)
+        blocked = self.client.post(reverse('item_delete', args=[self.item.pk]))
+        self.assertEqual(blocked.status_code, 403)
         self.assertTrue(LostFoundItem.objects.filter(pk=self.item.pk).exists())
 
         self.client.force_login(self.admin)
@@ -277,13 +340,18 @@ class PortalCrudAndClaimsTests(TestCase):
         self.item.refresh_from_db()
         self.assertEqual(self.item.status, LostFoundItem.STATUS_PENDING)
 
-        # Claimant cannot self-approve
+        # Non-admin claimant and non-admin reporter both get 403 Forbidden
         unauth = self.client.post(
             reverse('claim_update_status', args=[claim.pk]),
             {'status': 'APPROVED'},
-            follow=True,
         )
-        self.assertContains(unauth, 'You do not have permission to update this claim.')
+        self.assertEqual(unauth.status_code, 403)
+        self.client.force_login(self.owner)
+        unauth_owner = self.client.post(
+            reverse('claim_update_status', args=[claim.pk]),
+            {'status': 'APPROVED'},
+        )
+        self.assertEqual(unauth_owner.status_code, 403)
         claim.refresh_from_db()
         self.assertEqual(claim.status, ClaimRequest.STATUS_PENDING)
 
@@ -311,7 +379,7 @@ class PortalCrudAndClaimsTests(TestCase):
         self.item.status = LostFoundItem.STATUS_PENDING
         self.item.save()
 
-        self.client.force_login(self.owner)
+        self.client.force_login(self.admin)
         resp = self.client.post(
             reverse('claim_update_status', args=[claim.pk]),
             {'status': 'REJECTED'},
@@ -323,21 +391,63 @@ class PortalCrudAndClaimsTests(TestCase):
         self.assertEqual(claim.status, ClaimRequest.STATUS_REJECTED)
         self.assertEqual(self.item.status, LostFoundItem.STATUS_UNCLAIMED)
 
+    def test_regular_user_can_comment_and_only_admin_can_moderate(self):
+        # Regular user sees no admin dropdown on dashboard or Mark Returned on item_list
+        self.client.force_login(self.other_student)
+        dash = self.client.get(reverse('dashboard'))
+        self.assertNotContains(dash, 'Approve / Verify')
+        self.assertNotContains(dash, 'Mark Claimed / Released')
+        self.assertNotContains(dash, 'Edit Item')
+        self.assertContains(dash, 'Post Comment')
+
+        items_page = self.client.get(reverse('item_list'))
+        self.assertNotContains(items_page, 'Mark Returned')
+
+        # Regular user posts a comment
+        post_resp = self.client.post(
+            reverse('item_comment_create', args=[self.item.pk]),
+            {'message': 'Is the case white with a tiny scratch on the lid?'},
+            follow=True,
+        )
+        self.assertEqual(post_resp.status_code, 200)
+        comment = ItemComment.objects.get(item=self.item, author=self.other_student)
+        self.assertContains(post_resp, 'tiny scratch on the lid')
+
+        # Regular user cannot delete comment -> 403
+        del_unauth = self.client.post(reverse('item_comment_delete', args=[comment.pk]))
+        self.assertEqual(del_unauth.status_code, 403)
+        self.assertTrue(ItemComment.objects.filter(pk=comment.pk).exists())
+
+        # Admin moderates/deletes comment -> succeeds & logs audit
+        self.client.force_login(self.admin)
+        del_admin = self.client.post(
+            reverse('item_comment_delete', args=[comment.pk]),
+            follow=True,
+        )
+        self.assertEqual(del_admin.status_code, 200)
+        self.assertFalse(ItemComment.objects.filter(pk=comment.pk).exists())
+        self.assertTrue(
+            AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_COMMENT_DELETED).exists()
+        )
+
 
 class RestApiTests(TestCase):
     def setUp(self):
         self.admin = User.objects.create_user(
             username='admin',
-            password='admin123',
+            email='admin@ua.edu.ph',
+            password='Admin@2026',
             is_staff=True,
             is_superuser=True,
         )
         self.owner = User.objects.create_user(
             username='student1',
+            email='student1@ua.edu.ph',
             password='student123',
         )
         self.other = User.objects.create_user(
             username='student2',
+            email='student2@ua.edu.ph',
             password='student123',
         )
         self.category = Category.objects.create(name='Electronics')
@@ -391,7 +501,7 @@ class RestApiTests(TestCase):
         self.assertEqual(resp.status_code, 401)
 
     def test_api_items_post_basic_auth_validation_and_201(self):
-        headers = {'HTTP_AUTHORIZATION': self._basic_auth_header('student1', 'student123')}
+        headers = {'HTTP_AUTHORIZATION': self._basic_auth_header('student1@ua.edu.ph', 'student123')}
 
         # Missing required fields -> 400
         bad_resp = self.client.post(
@@ -421,7 +531,7 @@ class RestApiTests(TestCase):
         self.assertEqual(ok_resp.status_code, 201)
         body = ok_resp.json()
         self.assertEqual(body['title'], 'Black Calculator')
-        self.assertEqual(body['reported_by'], 'student1')
+        self.assertEqual(body['reported_by'], 'student1@ua.edu.ph')
         self.assertTrue(body['tracking_code'].startswith('UA-LF-'))
 
     def test_api_item_detail_get_404_and_200(self):
@@ -441,8 +551,17 @@ class RestApiTests(TestCase):
         )
         self.assertEqual(unauth.status_code, 401)
 
-        # Invalid status -> 400
+        # Regular non-admin user -> 403 Forbidden
         self.client.force_login(self.owner)
+        forbidden = self.client.patch(
+            reverse('api_item_detail', args=[self.item.pk]),
+            data=json.dumps({'status': 'RETURNED'}),
+            content_type='application/json',
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        # Admin with invalid status -> 400
+        self.client.force_login(self.admin)
         bad = self.client.patch(
             reverse('api_item_detail', args=[self.item.pk]),
             data=json.dumps({'status': 'INVALID_STATUS'}),
@@ -450,7 +569,7 @@ class RestApiTests(TestCase):
         )
         self.assertEqual(bad.status_code, 400)
 
-        # Valid PATCH -> 200
+        # Admin valid PATCH -> 200
         ok = self.client.patch(
             reverse('api_item_detail', args=[self.item.pk]),
             data=json.dumps({'status': 'RETURNED'}),
@@ -469,7 +588,7 @@ class RestApiTests(TestCase):
         # Forbidden user -> 403
         r403 = self.client.delete(
             reverse('api_item_detail', args=[self.item.pk]),
-            HTTP_AUTHORIZATION=self._basic_auth_header('student2', 'student123'),
+            HTTP_AUTHORIZATION=self._basic_auth_header('student2@ua.edu.ph', 'student123'),
         )
         self.assertEqual(r403.status_code, 403)
         self.assertTrue(LostFoundItem.objects.filter(pk=self.item.pk).exists())
@@ -477,21 +596,30 @@ class RestApiTests(TestCase):
         # Staff user -> 200
         r200 = self.client.delete(
             reverse('api_item_detail', args=[self.item.pk]),
-            HTTP_AUTHORIZATION=self._basic_auth_header('admin', 'admin123'),
+            HTTP_AUTHORIZATION=self._basic_auth_header('admin@ua.edu.ph', 'Admin@2026'),
         )
         self.assertEqual(r200.status_code, 200)
         self.assertEqual(r200.json(), {'message': 'Item deleted'})
         self.assertFalse(LostFoundItem.objects.filter(pk=self.item.pk).exists())
 
-    def test_item_list_template_includes_fetch_api_and_mark_returned(self):
+    def test_item_list_template_includes_fetch_api_and_admin_only_mark_returned(self):
+        # Regular user sees Fetch API filtering, but NO Mark Returned button or PATCH handler
         self.client.force_login(self.owner)
-        resp = self.client.get(reverse('item_list'))
-        self.assertEqual(resp.status_code, 200)
-        html = resp.content.decode()
-        self.assertIn('/api/items/', html)
-        self.assertIn('X-CSRFToken', html)
-        self.assertIn('btn-mark-returned', html)
-        self.assertIn('Mark Returned', html)
+        student_resp = self.client.get(reverse('item_list'))
+        self.assertEqual(student_resp.status_code, 200)
+        student_html = student_resp.content.decode()
+        self.assertIn('/api/items/', student_html)
+        self.assertNotIn('Mark Returned', student_html)
+        self.assertNotIn('data-item-id="' + str(self.item.pk) + '"', student_html)
+
+        # Admin sees Mark Returned button and X-CSRFToken PATCH handler
+        self.client.force_login(self.admin)
+        admin_resp = self.client.get(reverse('item_list'))
+        self.assertEqual(admin_resp.status_code, 200)
+        admin_html = admin_resp.content.decode()
+        self.assertIn('X-CSRFToken', admin_html)
+        self.assertIn('data-item-id="' + str(self.item.pk) + '"', admin_html)
+        self.assertIn('Mark Returned', admin_html)
 
 
 class AdminDashboardTests(TestCase):

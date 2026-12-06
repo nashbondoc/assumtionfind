@@ -159,6 +159,27 @@ class ClaimRequest(models.Model):
         return f'{self.claim_code} - {self.item.title} ({self.claimant.username})'
 
 
+class ItemComment(models.Model):
+    item = models.ForeignKey(
+        LostFoundItem,
+        on_delete=models.CASCADE,
+        related_name='comments',
+    )
+    author = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='item_comments',
+    )
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f'Comment on {self.item.tracking_code} by {self.author.email or self.author.username}'
+
+
 class AdminAuditLog(models.Model):
     ACTION_ITEM_VERIFIED = 'ITEM_VERIFIED'
     ACTION_ITEM_REJECTED = 'ITEM_REJECTED'
@@ -166,6 +187,7 @@ class AdminAuditLog(models.Model):
     ACTION_CLAIM_APPROVED = 'CLAIM_APPROVED'
     ACTION_CLAIM_REJECTED = 'CLAIM_REJECTED'
     ACTION_USER_ROLE_UPDATED = 'USER_ROLE_UPDATED'
+    ACTION_COMMENT_DELETED = 'COMMENT_DELETED'
 
     ACTION_CHOICES = [
         (ACTION_ITEM_VERIFIED, 'Item Verified'),
@@ -174,6 +196,7 @@ class AdminAuditLog(models.Model):
         (ACTION_CLAIM_APPROVED, 'Claim Approved'),
         (ACTION_CLAIM_REJECTED, 'Claim Rejected'),
         (ACTION_USER_ROLE_UPDATED, 'User Role Updated'),
+        (ACTION_COMMENT_DELETED, 'Comment Moderated'),
     ]
 
     actor = models.ForeignKey(

@@ -6,7 +6,9 @@
 <div class="page-header-bar d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center mb-4 gap-3">
     <div>
         <h1 class="h4 fw-semibold mb-1" style="color: var(--ua-navy);">Campus Lost &amp; Found Dashboard</h1>
-        <p class="text-muted small mb-0">University of the Assumption overview for <strong>{{ user.username }}</strong></p>
+        <p class="text-muted small mb-0 text-break-safe">
+            University of the Assumption overview for <strong>{{ user.email|default:user.username }}</strong>
+        </p>
     </div>
     <div class="d-flex flex-column flex-sm-row gap-2">
         {% if user.is_staff %}
@@ -76,7 +78,12 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-3">
         <div class="small text-muted">
             <i class="bi bi-lightning-charge me-1" style="color: var(--ua-gold);"></i>
-            <strong class="text-dark">Quick Actions:</strong> Report a found/lost item or jump to filtered reports.
+            <strong class="text-dark">Quick Actions:</strong>
+            {% if user.is_staff %}
+                Verify reports, manage item statuses, or moderate user inquiries.
+            {% else %}
+                Submit a new lost/found report or comment on posted items to identify your belongings.
+            {% endif %}
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a href="{% url 'item_create' %}" class="btn btn-navy btn-sm mobile-full-width">
@@ -100,8 +107,8 @@
     </div>
 </div>
 
-<!-- Recent Items Table with Horizontally Scrollable Wrapper & Per-Row Action Dropdowns -->
-<div class="portal-card portal-card-accent p-3">
+<!-- Recent Items Table (View-Only + Comment for Regular Users; Full Admin Actions for Staff) -->
+<div class="portal-card portal-card-accent p-3 mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <h2 class="h6 fw-semibold mb-0" style="color: var(--ua-navy);">Recent Lost &amp; Found Items</h2>
         <a href="{% url 'item_list' %}" class="small text-decoration-none fw-medium" style="color: var(--ua-navy);">
@@ -119,7 +126,7 @@
                     <th>Type</th>
                     <th>Status</th>
                     <th>Date</th>
-                    <th class="text-end">Actions</th>
+                    <th class="text-end">{% if user.is_staff %}Admin Actions{% else %}Details{% endif %}</th>
                 </tr>
             </thead>
             <tbody>
@@ -151,24 +158,46 @@
                         </td>
                         <td class="text-muted text-nowrap">{{ item.date_reported|date:"M d, Y" }}</td>
                         <td class="text-end">
-                            <div class="dropdown d-inline-block">
-                                <button
-                                    type="button"
-                                    id="row-action-btn-{{ item.pk }}"
-                                    class="btn btn-outline-secondary btn-sm dropdown-toggle"
-                                    data-bs-toggle="dropdown"
-                                    data-bs-popper-config='{"strategy":"fixed"}'
-                                    aria-expanded="false"
-                                >
-                                    Actions
-                                </button>
-                                <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu" aria-labelledby="row-action-btn-{{ item.pk }}">
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'item_detail' item.pk %}">
-                                            <i class="bi bi-qr-code"></i>View Details &amp; QR
-                                        </a>
-                                    </li>
-                                    {% if user.is_staff or item.reported_by_id == user.id %}
+                            {% if user.is_staff %}
+                                <div class="dropdown d-inline-block">
+                                    <button
+                                        type="button"
+                                        id="row-action-btn-{{ item.pk }}"
+                                        class="btn btn-outline-secondary btn-sm dropdown-toggle"
+                                        data-bs-toggle="dropdown"
+                                        data-bs-popper-config='{"strategy":"fixed"}'
+                                        aria-expanded="false"
+                                    >
+                                        Actions
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu" aria-labelledby="row-action-btn-{{ item.pk }}">
+                                        <li>
+                                            <a class="dropdown-item" href="{% url 'item_detail' item.pk %}">
+                                                <i class="bi bi-qr-code"></i>View Details &amp; QR
+                                            </a>
+                                        </li>
+                                        {% if item.verification_status != 'VERIFIED' %}
+                                            <li>
+                                                <form method="post" action="{% url 'admin_item_action' item.pk %}" class="m-0">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="verify">
+                                                    <button type="submit" class="dropdown-item text-success">
+                                                        <i class="bi bi-check-circle"></i>Approve / Verify
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        {% endif %}
+                                        {% if item.status != 'RETURNED' %}
+                                            <li>
+                                                <form method="post" action="{% url 'admin_item_action' item.pk %}" class="m-0">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="release">
+                                                    <button type="submit" class="dropdown-item text-primary">
+                                                        <i class="bi bi-patch-check"></i>Mark Claimed / Released
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        {% endif %}
                                         <li>
                                             <a class="dropdown-item" href="{% url 'item_update' item.pk %}">
                                                 <i class="bi bi-pencil-square"></i>Edit Item
@@ -180,9 +209,13 @@
                                                 <i class="bi bi-trash"></i>Delete Item
                                             </a>
                                         </li>
-                                    {% endif %}
-                                </ul>
-                            </div>
+                                    </ul>
+                                </div>
+                            {% else %}
+                                <a href="{% url 'item_detail' item.pk %}#item-comments" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-chat-dots me-1"></i>View &amp; Comment
+                                </a>
+                            {% endif %}
                         </td>
                     </tr>
                 {% empty %}
@@ -195,5 +228,86 @@
             </tbody>
         </table>
     </div>
+</div>
+
+<!-- Dashboard Comments & Inquiries Feed (Regular Users & Admins Can Post Inquiries) -->
+<div class="portal-card portal-card-accent p-3 p-sm-4" id="dashboard-inquiries">
+    <div class="mb-3">
+        <h2 class="h6 fw-semibold mb-1" style="color: var(--ua-navy);">
+            <i class="bi bi-chat-left-text me-1" style="color: var(--ua-gold);"></i>Item Comments &amp; Inquiries
+        </h2>
+        <p class="text-muted small mb-0">
+            Post a question or identifying detail on any recent item below to help locate or verify your belongings.
+        </p>
+    </div>
+
+    {% if recent_items %}
+        <div class="d-flex flex-column gap-3">
+            {% for item in recent_items %}
+                <div class="p-3 bg-white border rounded">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div>
+                            <code class="small me-1">{{ item.tracking_code }}</code>
+                            <a href="{% url 'item_detail' item.pk %}" class="fw-semibold text-decoration-none text-break-safe" style="color: var(--ua-navy);">
+                                {{ item.title }}
+                            </a>
+                            <span class="text-muted small ms-1">&bull; {{ item.location }}</span>
+                        </div>
+                        <span class="badge text-bg-light text-dark border">
+                            {{ item.comments.all|length }} comment{{ item.comments.all|length|pluralize }}
+                        </span>
+                    </div>
+
+                    {% if item.comments.all %}
+                        <div class="d-flex flex-column gap-2 mb-3">
+                            {% for comment in item.comments.all %}
+                                <div class="p-2 bg-light border rounded small d-flex flex-column flex-sm-row justify-content-between align-items-start gap-2">
+                                    <div class="text-break-safe">
+                                        <strong style="color: var(--ua-navy);">{{ comment.author.email|default:comment.author.username }}</strong>
+                                        {% if comment.author.is_staff %}
+                                            <span class="badge bg-warning text-dark ms-1">Admin</span>
+                                        {% endif %}
+                                        <span class="text-muted ms-1" style="font-size: 0.74rem;">{{ comment.created_at|date:"M d, g:i A" }}</span>
+                                        <div class="text-secondary mt-1">{{ comment.message }}</div>
+                                    </div>
+                                    {% if user.is_staff %}
+                                        <form method="post" action="{% url 'item_comment_delete' comment.pk %}" class="m-0 flex-shrink-0">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{% url 'dashboard' %}#dashboard-inquiries">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                    <form method="post" action="{% url 'item_comment_create' item.pk %}" class="row g-2 align-items-center">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'dashboard' %}#dashboard-inquiries">
+                        <div class="col-12 col-md-9">
+                            <input
+                                type="text"
+                                name="message"
+                                class="form-control"
+                                placeholder="Write a comment or inquiry about {{ item.tracking_code }}..."
+                                minlength="3"
+                                required
+                            >
+                        </div>
+                        <div class="col-12 col-md-3">
+                            <button type="submit" class="btn btn-navy btn-sm w-100">
+                                <i class="bi bi-send me-1"></i>Post Comment
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="small text-muted mb-0">No items available to comment on yet.</p>
+    {% endif %}
 </div>
 {% endblock %}

@@ -1,23 +1,32 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth import authenticate
+from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from .models import ClaimRequest, LostFoundItem
+from .backends import is_allowed_ua_email
+from .models import ClaimRequest, ItemComment, LostFoundItem
+
+UA_LOGIN_DOMAIN_ERROR = 'Only official @ua.edu.ph email addresses are allowed to sign in.'
+UA_REGISTER_DOMAIN_ERROR = 'Only official @ua.edu.ph email addresses are allowed to register.'
 
 
-class LoginForm(AuthenticationForm):
-    username = forms.CharField(
-        label='Username',
-        widget=forms.TextInput(
+class LoginForm(forms.Form):
+    email = forms.EmailField(
+        label='UA Email Address',
+        widget=forms.EmailInput(
             attrs={
-                'id': 'id_username',
+                'id': 'id_email',
                 'class': 'form-control',
-                'placeholder': 'Enter your username',
-                'autocomplete': 'username',
+                'placeholder': 'name@ua.edu.ph',
+                'autocomplete': 'email',
                 'autofocus': True,
             }
         ),
+        error_messages={
+            'required': 'Please enter your @ua.edu.ph email address.',
+            'invalid': UA_LOGIN_DOMAIN_ERROR,
+        },
     )
     password = forms.CharField(
         label='Password',
@@ -32,20 +41,55 @@ class LoginForm(AuthenticationForm):
         ),
     )
 
+    def __init__(self, request=None, *args, **kwargs):
+        self.request = request
+        self.user_cache = None
+        super().__init__(*args, **kwargs)
+
+    def clean_email(self):
+        email = (self.cleaned_data.get('email') or '').strip().lower()
+        if not is_allowed_ua_email(email):
+            raise forms.ValidationError(UA_LOGIN_DOMAIN_ERROR)
+        return email
+
+    def clean(self):
+        cleaned_data = super().clean()
+        email = cleaned_data.get('email')
+        password = cleaned_data.get('password')
+
+        if email and password:
+            self.user_cache = authenticate(
+                self.request,
+                email=email,
+                password=password,
+            )
+            if self.user_cache is None:
+                raise forms.ValidationError(
+                    'Invalid @ua.edu.ph email address or password. Please try again.'
+                )
+        return cleaned_data
+
+    def get_user(self):
+        return self.user_cache
+
 
 class RegisterForm(UserCreationForm):
-    username = forms.CharField(
-        label='Username',
-        max_length=150,
-        widget=forms.TextInput(
+    email = forms.EmailField(
+        label='UA Email Address',
+        required=True,
+        widget=forms.EmailInput(
             attrs={
-                'id': 'id_username',
+                'id': 'id_email',
                 'class': 'form-control',
-                'placeholder': 'Choose a username',
-                'autocomplete': 'username',
+                'placeholder': 'name@ua.edu.ph',
+                'autocomplete': 'email',
                 'autofocus': True,
             }
         ),
+        error_messages={
+            'required': 'An official @ua.edu.ph email address is required.',
+            'invalid': UA_REGISTER_DOMAIN_ERROR,
+        },
     )
     first_name = forms.CharField(
         label='First Name',
@@ -68,18 +112,6 @@ class RegisterForm(UserCreationForm):
                 'id': 'id_last_name',
                 'class': 'form-control',
                 'placeholder': 'Last name (optional)',
-            }
-        ),
-    )
-    email = forms.EmailField(
-        label='UA Email Address',
-        required=False,
-        widget=forms.EmailInput(
-            attrs={
-                'id': 'id_email',
-                'class': 'form-control',
-                'placeholder': 'name@ua.edu.ph (optional)',
-                'autocomplete': 'email',
             }
         ),
     )
@@ -110,7 +142,36 @@ class RegisterForm(UserCreationForm):
 
     class Meta:
         model = User
-        fields = ('username', 'first_name', 'last_name', 'email', 'password1', 'password2')
+        fields = ('email', 'first_name', 'last_name', 'password1', 'password2')
+
+    def clean_email(self):
+        email = (self.cleaned_data.get('email') or '').strip().lower()
+        if not is_allowed_ua_email(email):
+            raise forms.ValidationError(UA_REGISTER_DOMAIN_ERROR)
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError(
+                'An account with this @ua.edu.ph email address already exists.'
+            )
+        return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        normalized_email = self.cleaned_data['email'].strip().lower()
+        user.email = normalized_email
+
+        # Derive internal Django User.username automatically from email
+        base_username = normalized_email[:150]
+        candidate = base_username
+        counter = 1
+        while User.objects.filter(username__iexact=candidate).exists():
+            suffix = f'_{counter}'
+            candidate = f'{base_username[:150 - len(suffix)]}{suffix}'
+            counter += 1
+        user.username = candidate
+
+        if commit:
+            user.save()
+        return user
 
 
 class LostFoundItemForm(forms.ModelForm):
@@ -170,12 +231,14 @@ class LostFoundItemForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['category'].empty_label = 'Select a category'
         if not self.instance.pk:
             self.fields['date_reported'].initial = timezone.localdate()
             self.fields['status'].initial = LostFoundItem.STATUS_UNCLAIMED
+        if user is not None and not (user.is_staff or user.is_superuser):
+            self.fields.pop('status', None)
 
     def clean_title(self):
         title = (self.cleaned_data.get('title') or '').strip()
@@ -239,3 +302,28 @@ class ClaimRequestForm(forms.ModelForm):
                 'Please provide at least 10 characters explaining your proof of ownership.'
             )
         return proof
+
+
+class ItemCommentForm(forms.ModelForm):
+    class Meta:
+        model = ItemComment
+        fields = ['message']
+        labels = {
+            'message': 'Comment / Inquiry',
+        }
+        widgets = {
+            'message': forms.Textarea(
+                attrs={
+                    'id': 'id_comment_message',
+                    'class': 'form-control',
+                    'rows': 2,
+                    'placeholder': 'Ask a question or share identifying details about this item...',
+                }
+            ),
+        }
+
+    def clean_message(self):
+        message = (self.cleaned_data.get('message') or '').strip()
+        if len(message) < 3:
+            raise forms.ValidationError('Comment must be at least 3 characters long.')
+        return message

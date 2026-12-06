@@ -11,42 +11,50 @@ class Command(BaseCommand):
     help = 'Seeds initial users, categories, and sample Lost & Found items for UA AssumptionFind.'
 
     def handle(self, *args, **options):
-        # 1. Seed Users
-        admin_user, admin_created = User.objects.get_or_create(
-            username='admin',
-            defaults={
-                'email': 'admin@ua.edu.ph',
-                'first_name': 'UA',
-                'last_name': 'Administrator',
-                'is_staff': True,
-                'is_superuser': True,
-            },
+        # 1. Seed Users (official @ua.edu.ph emails)
+        admin_user = (
+            User.objects.filter(email__iexact='admin@ua.edu.ph').first()
+            or User.objects.filter(username='admin').first()
         )
+        admin_created = admin_user is None
+        if admin_created:
+            admin_user = User(
+                username='admin@ua.edu.ph',
+                email='admin@ua.edu.ph',
+                first_name='UA',
+                last_name='Administrator',
+            )
+        admin_user.email = 'admin@ua.edu.ph'
         admin_user.is_staff = True
         admin_user.is_superuser = True
-        admin_user.set_password('admin123')
+        admin_user.is_active = True
+        admin_user.set_password('Admin@2026')
         admin_user.save()
         self.stdout.write(
             self.style.SUCCESS(
-                f"{'Created' if admin_created else 'Updated'} admin user: admin"
+                f"{'Created' if admin_created else 'Updated'} admin user: admin@ua.edu.ph"
             )
         )
 
-        student_user, student_created = User.objects.get_or_create(
-            username='student1',
-            defaults={
-                'email': 'student1@ua.edu.ph',
-                'first_name': 'Juan',
-                'last_name': 'Dela Cruz',
-                'is_staff': False,
-                'is_superuser': False,
-            },
+        student_user = (
+            User.objects.filter(email__iexact='student1@ua.edu.ph').first()
+            or User.objects.filter(username='student1').first()
         )
+        student_created = student_user is None
+        if student_created:
+            student_user = User(
+                username='student1@ua.edu.ph',
+                email='student1@ua.edu.ph',
+                first_name='Juan',
+                last_name='Dela Cruz',
+            )
+        student_user.email = 'student1@ua.edu.ph'
+        student_user.is_active = True
         student_user.set_password('student123')
         student_user.save()
         self.stdout.write(
             self.style.SUCCESS(
-                f"{'Created' if student_created else 'Updated'} student user: student1"
+                f"{'Created' if student_created else 'Updated'} student user: student1@ua.edu.ph"
             )
         )
 

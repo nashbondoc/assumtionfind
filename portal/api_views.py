@@ -65,9 +65,9 @@ def _serialize_item(item, user=None):
         'verification_hint': item.verification_hint,
         'verification_status': item.verification_status,
         'image_url': item.get_evidence_url(),
-        'reported_by': item.reported_by.username,
+        'reported_by': item.reported_by.email or item.reported_by.username,
         'reported_by_id': item.reported_by_id,
-        'can_manage': bool(user and (user.is_staff or item.reported_by_id == user.id)),
+        'can_manage': bool(user and (user.is_staff or user.is_superuser)),
         'detail_url': reverse('item_detail', args=[item.pk]),
         'edit_url': reverse('item_update', args=[item.pk]),
         'delete_url': reverse('item_delete', args=[item.pk]),
@@ -146,9 +146,15 @@ def api_items(request):
             errors['report_type'] = f"Must be one of: {', '.join(sorted(valid_report_types))}."
 
         valid_statuses = {choice[0] for choice in LostFoundItem.STATUS_CHOICES}
-        status_value = str(data.get('status') or LostFoundItem.STATUS_UNCLAIMED).strip().upper()
-        if status_value not in valid_statuses:
-            errors['status'] = f"Must be one of: {', '.join(sorted(valid_statuses))}."
+        is_admin = user.is_staff or user.is_superuser
+        if is_admin:
+            status_value = str(
+                data.get('status') or LostFoundItem.STATUS_UNCLAIMED
+            ).strip().upper()
+            if status_value not in valid_statuses:
+                errors['status'] = f"Must be one of: {', '.join(sorted(valid_statuses))}."
+        else:
+            status_value = LostFoundItem.STATUS_UNCLAIMED
 
         parsed_date = None
         if 'date_reported' not in errors:
@@ -200,6 +206,12 @@ def api_item_detail(request, pk):
             return JsonResponse(
                 {'error': 'Authentication credentials were not provided or are invalid.'},
                 status=401,
+            )
+
+        if not (user.is_staff or user.is_superuser):
+            return JsonResponse(
+                {'error': 'Admin privileges are required to update item status.'},
+                status=403,
             )
 
         data, error_response = _parse_json_body(request)
@@ -270,9 +282,9 @@ def api_item_detail(request, pk):
                 status=401,
             )
 
-        if not (user.is_staff or item.reported_by_id == user.id):
+        if not (user.is_staff or user.is_superuser):
             return JsonResponse(
-                {'error': 'You do not have permission to delete this item.'},
+                {'error': 'Admin privileges are required to delete items.'},
                 status=403,
             )
 
