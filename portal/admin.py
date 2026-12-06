@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Category, ClaimRequest, LostFoundItem
+from .models import AdminAuditLog, Category, ClaimRequest, LostFoundItem
 
 
 @admin.register(Category)
@@ -17,11 +17,12 @@ class LostFoundItemAdmin(admin.ModelAdmin):
         'category',
         'report_type',
         'status',
+        'verification_status',
         'location',
         'date_reported',
         'reported_by',
     )
-    list_filter = ('report_type', 'status', 'category', 'date_reported')
+    list_filter = ('report_type', 'status', 'verification_status', 'category', 'date_reported')
     search_fields = ('tracking_code', 'title', 'location', 'description')
     readonly_fields = ('tracking_code', 'created_at', 'updated_at')
 
@@ -32,3 +33,11 @@ class ClaimRequestAdmin(admin.ModelAdmin):
     list_filter = ('status', 'submitted_at')
     search_fields = ('claim_code', 'item__tracking_code', 'item__title', 'claimant__username')
     readonly_fields = ('claim_code', 'submitted_at')
+
+
+@admin.register(AdminAuditLog)
+class AdminAuditLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'actor', 'action', 'target_type', 'target_label')
+    list_filter = ('action', 'target_type', 'created_at')
+    search_fields = ('target_label', 'remarks', 'actor__username')
+    readonly_fields = ('created_at',)

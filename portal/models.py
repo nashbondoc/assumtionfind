@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 
@@ -31,6 +32,15 @@ class LostFoundItem(models.Model):
         (STATUS_RETURNED, 'Returned'),
     ]
 
+    VERIFICATION_PENDING = 'PENDING'
+    VERIFICATION_VERIFIED = 'VERIFIED'
+    VERIFICATION_REJECTED = 'REJECTED'
+    VERIFICATION_STATUS_CHOICES = [
+        (VERIFICATION_PENDING, 'Pending Verification'),
+        (VERIFICATION_VERIFIED, 'Verified'),
+        (VERIFICATION_REJECTED, 'Rejected'),
+    ]
+
     tracking_code = models.CharField(max_length=20, unique=True, blank=True)
     title = models.CharField(max_length=150)
     category = models.ForeignKey(
@@ -44,6 +54,12 @@ class LostFoundItem(models.Model):
         choices=STATUS_CHOICES,
         default=STATUS_UNCLAIMED,
     )
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VERIFICATION_STATUS_CHOICES,
+        default=VERIFICATION_PENDING,
+    )
+    admin_remarks = models.TextField(blank=True)
     location = models.CharField(max_length=150)
     date_reported = models.DateField()
     description = models.TextField()
@@ -59,6 +75,22 @@ class LostFoundItem(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+    def get_evidence_url(self):
+        """Return photo URL from direct URL, Supabase item-evidence bucket, or local media."""
+        if not self.image or not self.image.name:
+            return None
+        name = str(self.image.name).strip()
+        if name.startswith(('http://', 'https://')):
+            return name
+        supabase_url = getattr(settings, 'SUPABASE_URL', '').strip().rstrip('/')
+        supabase_bucket = getattr(settings, 'SUPABASE_BUCKET', 'item-evidence').strip().strip('/')
+        if supabase_url and not self.image.storage.exists(name):
+            return f'{supabase_url}/storage/v1/object/public/{supabase_bucket}/{name.lstrip("/")}'
+        try:
+            return self.image.url
+        except ValueError:
+            return None
 
     def save(self, *args, **kwargs):
         if not self.tracking_code:
@@ -104,6 +136,7 @@ class ClaimRequest(models.Model):
         choices=STATUS_CHOICES,
         default=STATUS_PENDING,
     )
+    admin_remarks = models.TextField(blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -124,3 +157,41 @@ class ClaimRequest(models.Model):
 
     def __str__(self):
         return f'{self.claim_code} - {self.item.title} ({self.claimant.username})'
+
+
+class AdminAuditLog(models.Model):
+    ACTION_ITEM_VERIFIED = 'ITEM_VERIFIED'
+    ACTION_ITEM_REJECTED = 'ITEM_REJECTED'
+    ACTION_ITEM_RELEASED = 'ITEM_RELEASED'
+    ACTION_CLAIM_APPROVED = 'CLAIM_APPROVED'
+    ACTION_CLAIM_REJECTED = 'CLAIM_REJECTED'
+    ACTION_USER_ROLE_UPDATED = 'USER_ROLE_UPDATED'
+
+    ACTION_CHOICES = [
+        (ACTION_ITEM_VERIFIED, 'Item Verified'),
+        (ACTION_ITEM_REJECTED, 'Item Rejected'),
+        (ACTION_ITEM_RELEASED, 'Item Claimed / Released'),
+        (ACTION_CLAIM_APPROVED, 'Claim Approved'),
+        (ACTION_CLAIM_REJECTED, 'Claim Rejected'),
+        (ACTION_USER_ROLE_UPDATED, 'User Role Updated'),
+    ]
+
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='admin_audit_logs',
+    )
+    action = models.CharField(max_length=40, choices=ACTION_CHOICES)
+    target_type = models.CharField(max_length=40)
+    target_label = models.CharField(max_length=180)
+    remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        actor_name = self.actor.username if self.actor else 'System'
+        return f'{self.get_action_display()} - {self.target_label} ({actor_name})'

@@ -3,11 +3,11 @@
 {% block title %}Delete {{ item.tracking_code }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center my-4">
+<div class="row justify-content-center my-3 my-md-4">
     <div class="col-12 col-md-8 col-lg-6">
-        <div class="portal-card p-4" style="border-top: 3px solid #DC3545;">
+        <div class="portal-card p-3 p-sm-4" style="border-top: 3px solid #DC3545;">
             <div class="d-flex align-items-center gap-2 mb-3 text-danger">
-                <i class="bi bi-exclamation-triangle-fill fs-4"></i>
+                <i class="bi bi-exclamation-triangle-fill fs-4 flex-shrink-0"></i>
                 <h1 class="h5 fw-semibold mb-0">Confirm Item Deletion</h1>
             </div>
 
@@ -15,19 +15,19 @@
                 Are you sure you want to permanently delete this item record? This action cannot be undone and will also remove any associated claim requests.
             </p>
 
-            <div class="p-3 bg-light border rounded small mb-4">
+            <div class="p-3 bg-light border rounded small mb-4 text-break-safe">
                 <div class="mb-1"><strong>Tracking Code:</strong> <code>{{ item.tracking_code }}</code></div>
                 <div class="mb-1"><strong>Title:</strong> {{ item.title }}</div>
                 <div class="mb-1"><strong>Category:</strong> {{ item.category.name }}</div>
                 <div><strong>Location:</strong> {{ item.location }}</div>
             </div>
 
-            <form method="post" action="{% url 'item_delete' item.pk %}" class="d-flex justify-content-end gap-2">
+            <form method="post" action="{% url 'item_delete' item.pk %}" class="d-flex flex-column-reverse flex-sm-row justify-content-end gap-2">
                 {% csrf_token %}
-                <a href="{% url 'item_detail' item.pk %}" class="btn btn-outline-secondary">
+                <a href="{% url 'item_detail' item.pk %}" class="btn btn-outline-secondary mobile-full-width">
                     Cancel
                 </a>
-                <button type="submit" id="btn-confirm-delete" class="btn btn-danger">
+                <button type="submit" id="btn-confirm-delete" class="btn btn-danger mobile-full-width">
                     <i class="bi bi-trash me-1"></i>Delete Permanently
                 </button>
             </form>
@@ -35,4 +35,3 @@
     </div>
 </div>
 {% endblock %}
-

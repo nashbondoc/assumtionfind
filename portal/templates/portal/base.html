@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -14,57 +15,12 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
+    <!-- Portal Campus Background & Responsive Stylesheet -->
+    <link rel="stylesheet" href="{% static 'css/portal.css' %}">
+
     <style>
         :root {
-            --ua-navy: #0B2545;
-            --ua-navy-hover: #133866;
-            --ua-canvas: #F4F6F9;
-            --ua-surface: #FFFFFF;
-            --ua-border: #DEE2E6;
-            --ua-gold: #C59B27;
-            --ua-text: #1F2937;
-            --ua-muted: #6C757D;
-        }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--ua-canvas);
-            color: var(--ua-text);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        /* Navbar */
-        .ua-navbar {
-            background-color: var(--ua-navy);
-            border-bottom: 3px solid var(--ua-gold);
-        }
-
-        .ua-navbar .navbar-brand {
-            font-weight: 700;
-            letter-spacing: 0.03em;
-            font-size: 1.05rem;
-            color: #FFFFFF;
-        }
-
-        .ua-navbar .navbar-brand i {
-            color: var(--ua-gold);
-        }
-
-        .ua-navbar .nav-link {
-            color: rgba(255, 255, 255, 0.82);
-            font-size: 0.92rem;
-            font-weight: 500;
-            padding: 0.45rem 0.85rem;
-            border-radius: 6px;
-            transition: background-color 0.18s ease, color 0.18s ease;
-        }
-
-        .ua-navbar .nav-link:hover,
-        .ua-navbar .nav-link.active {
-            color: #FFFFFF;
-            background-color: rgba(255, 255, 255, 0.1);
+            --ua-campus-bg: url("{% static 'images/ua-campus-bg.jpg' %}");
         }
 
         /* Page entry micro-animation */
@@ -80,106 +36,37 @@
         }
 
         .main-content {
-            flex: 1 0 auto;
             animation: fadeUp 0.28s ease-out;
         }
 
-        /* Grounded white cards */
         .portal-card {
-            background-color: var(--ua-surface);
-            border: 1px solid var(--ua-border);
-            border-radius: 6px;
-            box-shadow: 0 1px 2px rgba(11, 37, 69, 0.04);
             transition: all 0.2s ease;
-        }
-
-        .portal-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(11, 37, 69, 0.07);
-        }
-
-        .portal-card-accent {
-            border-top: 3px solid var(--ua-gold);
-        }
-
-        .kpi-border-navy {
-            border-left: 4px solid var(--ua-navy);
-        }
-
-        .kpi-border-gold {
-            border-left: 4px solid var(--ua-gold);
-        }
-
-        .kpi-border-blue {
-            border-left: 4px solid #0D6EFD;
-        }
-
-        .kpi-border-green {
-            border-left: 4px solid #198754;
-        }
-
-        /* Crisp standard buttons */
-        .btn {
-            border-radius: 6px;
-            font-weight: 500;
-            transition: background-color 0.18s ease, transform 0.12s ease;
-        }
-
-        .btn:active {
-            transform: scale(0.98);
-        }
-
-        .btn-navy {
-            background-color: var(--ua-navy);
-            border-color: var(--ua-navy);
-            color: #FFFFFF;
-        }
-
-        .btn-navy:hover,
-        .btn-navy:focus {
-            background-color: var(--ua-navy-hover);
-            border-color: var(--ua-navy-hover);
-            color: #FFFFFF;
-        }
-
-        .form-control,
-        .form-select {
-            border-radius: 6px;
-            border-color: var(--ua-border);
-            font-size: 0.94rem;
-        }
-
-        .form-control:focus,
-        .form-select:focus {
-            border-color: var(--ua-navy);
-            box-shadow: 0 0 0 0.18rem rgba(11, 37, 69, 0.14);
-        }
-
-        /* Footer */
-        .ua-footer {
-            background-color: var(--ua-surface);
-            border-top: 1px solid var(--ua-border);
-            border-bottom: 3px solid var(--ua-gold);
-            color: var(--ua-muted);
-            font-size: 0.85rem;
         }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark ua-navbar">
+    <nav class="navbar navbar-expand-lg navbar-dark ua-navbar sticky-top">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'dashboard' %}">
                 <i class="bi bi-shield-check"></i>
                 <span>UA ASSUMPTIONFIND</span>
             </a>
 
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#uaNavbarContent" aria-controls="uaNavbarContent" aria-expanded="false" aria-label="Toggle navigation">
+            <button
+                class="navbar-toggler"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#uaNavbarContent"
+                aria-controls="uaNavbarContent"
+                aria-expanded="false"
+                aria-label="Toggle navigation"
+            >
                 <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse" id="uaNavbarContent">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-1">
                     <li class="nav-item">
                         <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
                             <i class="bi bi-speedometer2 me-1"></i>Dashboard
@@ -195,17 +82,72 @@
                             <i class="bi bi-plus-circle me-1"></i>Report Item
                         </a>
                     </li>
+                    {% if user.is_authenticated and user.is_staff %}
+                        <li class="nav-item">
+                            <a id="nav-admin-dashboard" class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">
+                                <i class="bi bi-shield-lock me-1"></i>Admin Workspace
+                            </a>
+                        </li>
+                    {% endif %}
                 </ul>
 
-                <div class="d-flex align-items-center gap-3">
+                <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 ua-nav-actions">
                     {% if user.is_authenticated %}
-                        <span class="text-light small d-flex align-items-center gap-1">
-                            <i class="bi bi-person-circle"></i>
-                            <span>{{ user.username }}</span>
-                            {% if user.is_staff %}
-                                <span class="badge bg-warning text-dark ms-1">Admin</span>
-                            {% endif %}
-                        </span>
+                        <div class="dropdown">
+                            <button
+                                type="button"
+                                id="userProfileDropdown"
+                                class="btn btn-outline-light btn-sm dropdown-toggle justify-content-between justify-content-sm-center"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="true"
+                                aria-expanded="false"
+                            >
+                                <span class="d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-person-circle"></i>
+                                    <span>{{ user.username }}</span>
+                                    {% if user.is_staff %}
+                                        <span class="badge bg-warning text-dark ms-1">Admin</span>
+                                    {% endif %}
+                                </span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu" aria-labelledby="userProfileDropdown">
+                                <li class="px-3 py-2 border-bottom mb-1">
+                                    <div class="fw-semibold small" style="color: var(--ua-navy);">{{ user.username }}</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">
+                                        {% if user.is_staff %}Staff Administrator{% else %}UA Student Account{% endif %}
+                                    </div>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'dashboard' %}">
+                                        <i class="bi bi-speedometer2"></i>Dashboard
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'item_list' %}">
+                                        <i class="bi bi-grid"></i>Browse Items
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="{% url 'item_create' %}">
+                                        <i class="bi bi-plus-circle"></i>Report New Item
+                                    </a>
+                                </li>
+                                {% if user.is_staff %}
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'admin_dashboard' %}">
+                                            <i class="bi bi-shield-lock"></i>Admin Workspace
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'admin:index' %}">
+                                            <i class="bi bi-gear"></i>Django Admin
+                                        </a>
+                                    </li>
+                                {% endif %}
+                            </ul>
+                        </div>
+
                         <form method="post" action="{% url 'logout' %}" class="m-0">
                             {% csrf_token %}
                             <button type="submit" id="btn-logout" class="btn btn-outline-light btn-sm">
@@ -214,28 +156,28 @@
                         </form>
                     {% else %}
                         <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm">Login</a>
-                        <a href="{% url 'register' %}" class="btn btn-sm" style="background-color: var(--ua-gold); color: #0B2545; font-weight: 600;">Register</a>
+                        <a href="{% url 'register' %}" class="btn btn-gold btn-sm">Register</a>
                     {% endif %}
                 </div>
             </div>
         </div>
     </nav>
 
-    <main class="main-content py-4">
+    <main class="main-content py-3 py-md-4">
         <div class="container">
             {% if messages %}
                 <div class="mb-3">
                     {% for message in messages %}
-                        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2 px-3 small" role="alert">
+                        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2 px-3 pe-5 small d-flex align-items-center" role="alert">
                             {% if message.tags == 'success' %}
-                                <i class="bi bi-check-circle-fill me-2"></i>
+                                <i class="bi bi-check-circle-fill me-2 flex-shrink-0"></i>
                             {% elif message.tags == 'danger' %}
-                                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                <i class="bi bi-exclamation-triangle-fill me-2 flex-shrink-0"></i>
                             {% else %}
-                                <i class="bi bi-info-circle-fill me-2"></i>
+                                <i class="bi bi-info-circle-fill me-2 flex-shrink-0"></i>
                             {% endif %}
-                            {{ message }}
-                            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Close" style="padding: 0.75rem;"></button>
+                            <span class="text-break-safe">{{ message }}</span>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                         </div>
                     {% endfor %}
                 </div>
@@ -246,14 +188,54 @@
     </main>
 
     <footer class="ua-footer py-3 mt-auto">
-        <div class="container text-center">
+        <div class="container text-center px-3">
             UA ASSUMPTIONFIND &bull; University of the Assumption &bull; C-PEITEL2B
         </div>
     </footer>
 
     <!-- Bootstrap 5 JS Bundle CDN -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <script>
+        // Ensure click/tap outside or Escape cleanly closes any open Bootstrap dropdowns and mobile navbar
+        document.addEventListener("DOMContentLoaded", function () {
+            document.addEventListener("keydown", function (event) {
+                if (event.key !== "Escape" || typeof bootstrap === "undefined") {
+                    return;
+                }
+                document.querySelectorAll('[data-bs-toggle="dropdown"].show').forEach(function (toggle) {
+                    const instance = bootstrap.Dropdown.getInstance(toggle);
+                    if (instance) {
+                        instance.hide();
+                    }
+                });
+            });
+
+            document.addEventListener("click", function (event) {
+                if (typeof bootstrap === "undefined") {
+                    return;
+                }
+                if (!event.target.closest(".dropdown")) {
+                    document.querySelectorAll('[data-bs-toggle="dropdown"].show').forEach(function (toggle) {
+                        const instance = bootstrap.Dropdown.getInstance(toggle);
+                        if (instance) {
+                            instance.hide();
+                        }
+                    });
+                }
+                const navCollapse = document.getElementById("uaNavbarContent");
+                if (
+                    navCollapse &&
+                    navCollapse.classList.contains("show") &&
+                    !event.target.closest(".ua-navbar")
+                ) {
+                    const collapseInstance = bootstrap.Collapse.getInstance(navCollapse);
+                    if (collapseInstance) {
+                        collapseInstance.hide();
+                    }
+                }
+            });
+        });
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
-

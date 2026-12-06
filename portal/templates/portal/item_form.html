@@ -6,14 +6,14 @@
 <div class="row justify-content-center">
     <div class="col-12 col-lg-8">
         <div class="mb-3">
-            <a href="{% if is_edit %}{% url 'item_detail' item.pk %}{% else %}{% url 'item_list' %}{% endif %}" class="small text-decoration-none text-muted">
+            <a href="{% if is_edit %}{% url 'item_detail' item.pk %}{% else %}{% url 'item_list' %}{% endif %}" class="btn btn-outline-secondary btn-sm bg-white mobile-full-width">
                 <i class="bi bi-arrow-left me-1"></i>{% if is_edit %}Back to item details{% else %}Back to browse items{% endif %}
             </a>
         </div>
 
-        <div class="portal-card portal-card-accent p-4">
+        <div class="portal-card portal-card-accent p-3 p-sm-4">
             <div class="mb-4">
-                <h1 class="h4 fw-semibold mb-1" style="color: var(--ua-navy);">
+                <h1 class="h4 fw-semibold mb-1 text-break-safe" style="color: var(--ua-navy);">
                     {% if is_edit %}
                         Edit Item ({{ item.tracking_code }})
                     {% else %}
@@ -120,11 +120,11 @@
 
                 <hr class="my-4">
 
-                <div class="d-flex justify-content-end gap-2">
-                    <a href="{% if is_edit %}{% url 'item_detail' item.pk %}{% else %}{% url 'item_list' %}{% endif %}" class="btn btn-outline-secondary">
+                <div class="d-flex flex-column-reverse flex-sm-row justify-content-end gap-2">
+                    <a href="{% if is_edit %}{% url 'item_detail' item.pk %}{% else %}{% url 'item_list' %}{% endif %}" class="btn btn-outline-secondary mobile-full-width">
                         Cancel
                     </a>
-                    <button type="submit" id="btn-save-item" class="btn btn-navy">
+                    <button type="submit" id="btn-save-item" class="btn btn-navy mobile-full-width">
                         <i class="bi bi-check-lg me-1"></i>{% if is_edit %}Save Changes{% else %}Submit Report{% endif %}
                     </button>
                 </div>
@@ -133,4 +133,3 @@
     </div>
 </div>
 {% endblock %}
-

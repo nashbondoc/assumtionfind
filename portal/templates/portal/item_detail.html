@@ -3,16 +3,16 @@
 {% block title %}{{ item.tracking_code }} - {{ item.title }}{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <a href="{% url 'item_list' %}" class="small text-decoration-none text-muted">
+<div class="page-header-bar d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center mb-3 gap-2">
+    <a href="{% url 'item_list' %}" class="btn btn-outline-secondary btn-sm mobile-full-width">
         <i class="bi bi-arrow-left me-1"></i>Back to Browse Items
     </a>
     {% if can_manage %}
-        <div class="d-flex gap-2">
-            <a href="{% url 'item_update' item.pk %}" id="btn-edit-item" class="btn btn-outline-primary btn-sm">
+        <div class="d-flex flex-column flex-sm-row gap-2">
+            <a href="{% url 'item_update' item.pk %}" id="btn-edit-item" class="btn btn-outline-primary btn-sm mobile-full-width">
                 <i class="bi bi-pencil-square me-1"></i>Edit Item
             </a>
-            <a href="{% url 'item_delete' item.pk %}" id="btn-delete-item" class="btn btn-outline-danger btn-sm">
+            <a href="{% url 'item_delete' item.pk %}" id="btn-delete-item" class="btn btn-outline-danger btn-sm mobile-full-width">
                 <i class="bi bi-trash me-1"></i>Delete Item
             </a>
         </div>
@@ -33,19 +33,19 @@
             {% else %}
                 <div
                     class="w-100 bg-light border-bottom d-flex flex-column align-items-center justify-content-center text-muted"
-                    style="height: 240px;"
+                    style="height: 220px;"
                 >
                     <i class="bi bi-image fs-1 opacity-50"></i>
                     <span class="small mt-2">No item photo available</span>
                 </div>
             {% endif %}
 
-            <div class="p-4">
+            <div class="p-3 p-sm-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <span class="badge text-bg-light border text-dark fw-semibold px-2 py-1">
                         <code>{{ item.tracking_code }}</code>
                     </span>
-                    <div class="d-flex gap-2">
+                    <div class="d-flex flex-wrap gap-2">
                         {% if item.report_type == 'FOUND' %}
                             <span class="badge text-bg-primary">{{ item.get_report_type_display }}</span>
                         {% else %}
@@ -62,45 +62,45 @@
                     </div>
                 </div>
 
-                <h1 class="h4 fw-semibold mb-3" style="color: var(--ua-navy);">{{ item.title }}</h1>
+                <h1 class="h4 fw-semibold mb-3 text-break-safe" style="color: var(--ua-navy);">{{ item.title }}</h1>
 
                 <div class="row g-2 mb-3 small">
-                    <div class="col-sm-6">
-                        <div class="p-2 bg-light border rounded">
+                    <div class="col-12 col-sm-6">
+                        <div class="p-2 bg-light border rounded h-100">
                             <div class="text-muted" style="font-size: 0.75rem;">Category</div>
-                            <div class="fw-medium"><i class="bi bi-tag me-1"></i>{{ item.category.name }}</div>
+                            <div class="fw-medium text-break-safe"><i class="bi bi-tag me-1"></i>{{ item.category.name }}</div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
-                        <div class="p-2 bg-light border rounded">
+                    <div class="col-12 col-sm-6">
+                        <div class="p-2 bg-light border rounded h-100">
                             <div class="text-muted" style="font-size: 0.75rem;">Campus Location</div>
-                            <div class="fw-medium"><i class="bi bi-geo-alt me-1"></i>{{ item.location }}</div>
+                            <div class="fw-medium text-break-safe"><i class="bi bi-geo-alt me-1"></i>{{ item.location }}</div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
-                        <div class="p-2 bg-light border rounded">
+                    <div class="col-12 col-sm-6">
+                        <div class="p-2 bg-light border rounded h-100">
                             <div class="text-muted" style="font-size: 0.75rem;">Date Reported</div>
                             <div class="fw-medium"><i class="bi bi-calendar3 me-1"></i>{{ item.date_reported|date:"F d, Y" }}</div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
-                        <div class="p-2 bg-light border rounded">
+                    <div class="col-12 col-sm-6">
+                        <div class="p-2 bg-light border rounded h-100">
                             <div class="text-muted" style="font-size: 0.75rem;">Reported By</div>
-                            <div class="fw-medium"><i class="bi bi-person me-1"></i>{{ item.reported_by.username }}</div>
+                            <div class="fw-medium text-break-safe"><i class="bi bi-person me-1"></i>{{ item.reported_by.username }}</div>
                         </div>
                     </div>
                 </div>
 
                 <div class="mb-3">
                     <h2 class="h6 fw-semibold mb-1" style="color: var(--ua-navy);">Description</h2>
-                    <p class="small text-secondary mb-0" style="white-space: pre-line;">{{ item.description }}</p>
+                    <p class="small text-secondary mb-0 text-break-safe" style="white-space: pre-line;">{{ item.description }}</p>
                 </div>
 
                 <div class="p-3 bg-light border rounded small">
                     <div class="fw-semibold mb-1" style="color: var(--ua-navy);">
                         <i class="bi bi-shield-lock me-1" style="color: var(--ua-gold);"></i>Verification Prompt
                     </div>
-                    <div class="text-secondary">{{ item.verification_hint }}</div>
+                    <div class="text-secondary text-break-safe">{{ item.verification_hint }}</div>
                 </div>
             </div>
         </div>
@@ -109,8 +109,8 @@
     <!-- Right Column: QR Tracking Card & Claims Section -->
     <div class="col-12 col-lg-5 d-flex flex-column gap-4">
         <!-- QR Tracking Card -->
-        <div class="portal-card p-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="portal-card p-3 p-sm-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <h2 class="h6 fw-semibold mb-0" style="color: var(--ua-navy);">
                     <i class="bi bi-qr-code me-1" style="color: var(--ua-gold);"></i>Item QR Tracking Pass
                 </h2>
@@ -126,7 +126,7 @@
 
             {% if approved_claim %}
                 <hr class="my-3">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                     <h3 class="h6 fw-semibold text-success mb-0">
                         <i class="bi bi-patch-check-fill me-1"></i>Approved Claim Pass
                     </h3>
@@ -134,7 +134,7 @@
                 </div>
                 <div class="d-flex flex-column align-items-center py-2">
                     <div id="claim-qrcode" class="p-2 bg-white border border-success rounded"></div>
-                    <div class="small text-muted mt-2 text-center">
+                    <div class="small text-muted mt-2 text-center text-break-safe">
                         Present code <strong>{{ approved_claim.claim_code }}</strong> ({{ approved_claim.claimant.username }}) for item release.
                     </div>
                 </div>
@@ -142,7 +142,7 @@
         </div>
 
         <!-- Ownership Verification & Claims Section -->
-        <div class="portal-card p-4">
+        <div class="portal-card p-3 p-sm-4">
             <h2 class="h6 fw-semibold mb-3" style="color: var(--ua-navy);">
                 <i class="bi bi-clipboard-check me-1" style="color: var(--ua-gold);"></i>Ownership Verification &amp; Claims
             </h2>
@@ -158,14 +158,14 @@
             {% else %}
                 <form method="post" action="{% url 'item_detail' item.pk %}" class="mb-4" novalidate>
                     {% csrf_token %}
-                    <div class="mb-2">
+                    <div class="mb-3">
                         <label for="id_proof_description" class="form-label small fw-medium">Submit Ownership Claim</label>
                         {{ claim_form.proof_description }}
                         {% if claim_form.proof_description.errors %}
                             <div class="text-danger small mt-1">{{ claim_form.proof_description.errors|join:", " }}</div>
                         {% endif %}
                     </div>
-                    <button type="submit" id="btn-submit-claim" class="btn btn-navy btn-sm">
+                    <button type="submit" id="btn-submit-claim" class="btn btn-navy btn-sm mobile-full-width">
                         <i class="bi bi-send me-1"></i>Submit Claim Request
                     </button>
                 </form>
@@ -180,8 +180,8 @@
                     <div class="d-flex flex-column gap-2">
                         {% for claim in claims %}
                             <div class="p-3 bg-light border rounded small">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <div>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center mb-1 gap-1">
+                                    <div class="text-break-safe">
                                         <code>{{ claim.claim_code }}</code>
                                         <span class="text-muted ms-1">by <strong>{{ claim.claimant.username }}</strong></span>
                                     </div>
@@ -193,25 +193,25 @@
                                         <span class="badge text-bg-warning text-dark">Pending Review</span>
                                     {% endif %}
                                 </div>
-                                <p class="mb-2 text-secondary">{{ claim.proof_description }}</p>
-                                <div class="d-flex justify-content-between align-items-center">
+                                <p class="mb-2 text-secondary text-break-safe">{{ claim.proof_description }}</p>
+                                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2">
                                     <span class="text-muted" style="font-size: 0.75rem;">
                                         {{ claim.submitted_at|date:"M d, Y g:i A" }}
                                     </span>
 
                                     {% if can_manage and claim.status == 'PENDING' %}
-                                        <div class="d-flex gap-1">
-                                            <form method="post" action="{% url 'claim_update_status' claim.pk %}" class="m-0">
+                                        <div class="d-flex gap-2">
+                                            <form method="post" action="{% url 'claim_update_status' claim.pk %}" class="m-0 flex-grow-1">
                                                 {% csrf_token %}
                                                 <input type="hidden" name="status" value="APPROVED">
-                                                <button type="submit" id="btn-approve-claim-{{ claim.pk }}" class="btn btn-success btn-sm">
+                                                <button type="submit" id="btn-approve-claim-{{ claim.pk }}" class="btn btn-success btn-sm w-100">
                                                     <i class="bi bi-check-lg me-1"></i>Approve
                                                 </button>
                                             </form>
-                                            <form method="post" action="{% url 'claim_update_status' claim.pk %}" class="m-0">
+                                            <form method="post" action="{% url 'claim_update_status' claim.pk %}" class="m-0 flex-grow-1">
                                                 {% csrf_token %}
                                                 <input type="hidden" name="status" value="REJECTED">
-                                                <button type="submit" id="btn-reject-claim-{{ claim.pk }}" class="btn btn-outline-danger btn-sm">
+                                                <button type="submit" id="btn-reject-claim-{{ claim.pk }}" class="btn btn-outline-danger btn-sm w-100">
                                                     <i class="bi bi-x-lg me-1"></i>Reject
                                                 </button>
                                             </form>
@@ -270,4 +270,3 @@
     });
 </script>
 {% endblock %}
-

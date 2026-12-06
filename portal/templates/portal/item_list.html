@@ -16,14 +16,60 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+<div class="page-header-bar d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center mb-4 gap-3">
     <div>
         <h1 class="h4 fw-semibold mb-1" style="color: var(--ua-navy);">Browse Lost &amp; Found Items</h1>
         <p id="items-count-label" class="text-muted small mb-0">Showing {{ items|length }} item{{ items|length|pluralize }}</p>
     </div>
-    <a href="{% url 'item_create' %}" class="btn btn-navy btn-sm">
-        <i class="bi bi-plus-circle me-1"></i>Report New Item
-    </a>
+    <div class="d-flex flex-column flex-sm-row gap-2">
+        <div class="dropdown">
+            <button
+                type="button"
+                id="btn-quick-filters-dropdown"
+                class="btn btn-outline-secondary btn-sm dropdown-toggle mobile-full-width"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+            >
+                <i class="bi bi-sliders me-1"></i>Quick Filters
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu" aria-labelledby="btn-quick-filters-dropdown">
+                <li>
+                    <button type="button" class="dropdown-item js-quick-filter" data-status="" data-report-type="">
+                        <i class="bi bi-collection"></i>All Items
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item js-quick-filter" data-status="UNCLAIMED" data-report-type="">
+                        <i class="bi bi-exclamation-circle"></i>Unclaimed Only
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item js-quick-filter" data-status="PENDING" data-report-type="">
+                        <i class="bi bi-hourglass-split"></i>Claim Pending
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item js-quick-filter" data-status="RETURNED" data-report-type="">
+                        <i class="bi bi-check-circle"></i>Returned Only
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider my-1"></li>
+                <li>
+                    <button type="button" class="dropdown-item js-quick-filter" data-status="" data-report-type="FOUND">
+                        <i class="bi bi-bag-check"></i>Found Items
+                    </button>
+                </li>
+                <li>
+                    <button type="button" class="dropdown-item js-quick-filter" data-status="" data-report-type="LOST">
+                        <i class="bi bi-search"></i>Lost Items
+                    </button>
+                </li>
+            </ul>
+        </div>
+        <a href="{% url 'item_create' %}" class="btn btn-navy btn-sm mobile-full-width">
+            <i class="bi bi-plus-circle me-1"></i>Report New Item
+        </a>
+    </div>
 </div>
 
 <!-- Dynamic Fetch API Feedback Container -->
@@ -32,24 +78,24 @@
 <!-- Hidden CSRF token fallback for Fetch API requests -->
 <div class="d-none">{% csrf_token %}</div>
 
-<!-- Simple Filter Bar -->
+<!-- Responsive Filter Bar -->
 <div class="portal-card p-3 mb-4">
     <form id="item-filter-form" method="get" action="{% url 'item_list' %}" class="row g-2 align-items-end">
-        <div class="col-12 col-md-4">
+        <div class="col-12 col-lg-4">
             <label for="search-input" class="form-label small fw-medium mb-1">Search</label>
             <input
                 type="text"
                 id="search-input"
                 name="q"
                 value="{{ query }}"
-                class="form-control form-control-sm"
+                class="form-control"
                 placeholder="Tracking code, title, location..."
                 autocomplete="off"
             >
         </div>
-        <div class="col-6 col-md-2">
+        <div class="col-12 col-sm-4 col-lg-2">
             <label for="filter-category" class="form-label small fw-medium mb-1">Category</label>
-            <select id="filter-category" name="category" class="form-select form-select-sm">
+            <select id="filter-category" name="category" class="form-select">
                 <option value="">All Categories</option>
                 {% for cat in categories %}
                     <option value="{{ cat.id }}" {% if selected_category == cat.id|stringformat:"s" %}selected{% endif %}>
@@ -58,9 +104,9 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-6 col-md-2">
+        <div class="col-12 col-sm-4 col-lg-2">
             <label for="filter-report-type" class="form-label small fw-medium mb-1">Report Type</label>
-            <select id="filter-report-type" name="report_type" class="form-select form-select-sm">
+            <select id="filter-report-type" name="report_type" class="form-select">
                 <option value="">All Types</option>
                 {% for val, label in report_type_choices %}
                     <option value="{{ val }}" {% if selected_report_type == val %}selected{% endif %}>
@@ -69,9 +115,9 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-6 col-md-2">
+        <div class="col-12 col-sm-4 col-lg-2">
             <label for="filter-status" class="form-label small fw-medium mb-1">Status</label>
-            <select id="filter-status" name="status" class="form-select form-select-sm">
+            <select id="filter-status" name="status" class="form-select">
                 <option value="">All Statuses</option>
                 {% for val, label in status_choices %}
                     <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>
@@ -80,7 +126,7 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-6 col-md-2 d-flex gap-2">
+        <div class="col-12 col-lg-2 d-flex gap-2">
             <button type="submit" id="btn-filter" class="btn btn-navy btn-sm flex-grow-1">
                 <i class="bi bi-funnel me-1"></i>Filter
             </button>
@@ -89,6 +135,7 @@
                 id="btn-clear-filters"
                 class="btn btn-outline-secondary btn-sm {% if not has_filters %}d-none{% endif %}"
                 title="Reset filters"
+                aria-label="Reset filters"
             >
                 <i class="bi bi-x-lg"></i>
             </button>
@@ -102,17 +149,17 @@
         <div class="row g-3" id="items-grid">
             {% for item in items %}
                 <div class="col-12 col-md-6 col-lg-4" data-item-card="{{ item.pk }}">
-                    <div class="portal-card h-100 d-flex flex-column overflow-hidden">
+                    <div class="portal-card h-100 d-flex flex-column">
                         {% if item.image %}
                             <img
                                 src="{{ item.image.url }}"
                                 alt="{{ item.title }}"
-                                class="w-100 border-bottom"
+                                class="w-100 border-bottom rounded-top"
                                 style="height: 170px; object-fit: cover;"
                             >
                         {% else %}
                             <div
-                                class="w-100 bg-light border-bottom d-flex flex-column align-items-center justify-content-center text-muted"
+                                class="w-100 bg-light border-bottom rounded-top d-flex flex-column align-items-center justify-content-center text-muted"
                                 style="height: 170px;"
                             >
                                 <i class="bi bi-image fs-2 opacity-50"></i>
@@ -121,9 +168,9 @@
                         {% endif %}
 
                         <div class="p-3 d-flex flex-column flex-grow-1">
-                            <div class="d-flex justify-content-between align-items-center mb-2 gap-1">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-1">
                                 <code class="small">{{ item.tracking_code }}</code>
-                                <div class="d-flex gap-1">
+                                <div class="d-flex flex-wrap gap-1">
                                     {% if item.report_type == 'FOUND' %}
                                         <span class="badge text-bg-primary">Found</span>
                                     {% else %}
@@ -140,7 +187,7 @@
                                 </div>
                             </div>
 
-                            <h2 class="h6 fw-semibold mb-1" style="color: var(--ua-navy);">
+                            <h2 class="h6 fw-semibold mb-1 text-break-safe" style="color: var(--ua-navy);">
                                 <a href="{% url 'item_detail' item.pk %}" class="text-decoration-none" style="color: inherit;">
                                     {{ item.title }}
                                 </a>
@@ -149,26 +196,57 @@
                                 <i class="bi bi-tag me-1"></i>{{ item.category.name }}
                             </div>
 
-                            <p class="small text-secondary mb-3 flex-grow-1">
+                            <p class="small text-secondary mb-3 flex-grow-1 text-break-safe">
                                 {{ item.description|truncatechars:105 }}
                             </p>
 
-                            <div class="border-top pt-2 mt-auto d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
-                                <span><i class="bi bi-geo-alt me-1"></i>{{ item.location }}</span>
-                                <div class="d-flex gap-1">
+                            <div class="border-top pt-2 mt-auto d-flex flex-column gap-2 small text-muted">
+                                <div><i class="bi bi-geo-alt me-1"></i>{{ item.location }}</div>
+                                <div class="d-flex flex-wrap gap-2">
                                     {% if item.status != 'RETURNED' %}
                                         <button
                                             type="button"
-                                            class="btn btn-outline-success btn-sm btn-mark-returned"
+                                            class="btn btn-outline-success btn-sm flex-grow-1 btn-mark-returned"
                                             data-item-id="{{ item.pk }}"
                                             data-tracking-code="{{ item.tracking_code }}"
                                         >
                                             <i class="bi bi-check2-circle me-1"></i>Mark Returned
                                         </button>
                                     {% endif %}
-                                    <a href="{% url 'item_detail' item.pk %}" class="btn btn-outline-secondary btn-sm">
+                                    <a href="{% url 'item_detail' item.pk %}" class="btn btn-outline-secondary btn-sm flex-grow-1">
                                         Details
                                     </a>
+                                    <div class="dropdown">
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-secondary btn-sm dropdown-toggle"
+                                            data-bs-toggle="dropdown"
+                                            aria-expanded="false"
+                                            aria-label="More actions for {{ item.title }}"
+                                        >
+                                            <i class="bi bi-three-dots-vertical"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu">
+                                            <li>
+                                                <a class="dropdown-item" href="{% url 'item_detail' item.pk %}">
+                                                    <i class="bi bi-qr-code"></i>View Details &amp; QR
+                                                </a>
+                                            </li>
+                                            {% if user.is_staff or item.reported_by_id == user.id %}
+                                                <li>
+                                                    <a class="dropdown-item" href="{% url 'item_update' item.pk %}">
+                                                        <i class="bi bi-pencil-square"></i>Edit Item
+                                                    </a>
+                                                </li>
+                                                <li><hr class="dropdown-divider my-1"></li>
+                                                <li>
+                                                    <a class="dropdown-item text-danger" href="{% url 'item_delete' item.pk %}">
+                                                        <i class="bi bi-trash"></i>Delete Item
+                                                    </a>
+                                                </li>
+                                            {% endif %}
+                                        </ul>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -177,7 +255,7 @@
             {% endfor %}
         </div>
     {% else %}
-        <div class="portal-card p-5 text-center">
+        <div class="portal-card p-4 p-sm-5 text-center">
             <i class="bi bi-inbox fs-1 text-muted opacity-50"></i>
             <h2 class="h6 fw-semibold mt-3 mb-1" style="color: var(--ua-navy);">No matching items found</h2>
             <p class="text-muted small mb-3">
@@ -253,9 +331,10 @@ document.addEventListener("DOMContentLoaded", function () {
         const icon = alertType === "success" ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill";
         feedbackEl.className = "mb-3";
         feedbackEl.innerHTML = `
-            <div class="alert alert-${alertType} alert-dismissible fade show py-2 px-3 small mb-0" role="alert">
-                <i class="bi ${icon} me-2"></i>${escapeHtml(message)}
-                <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Close" style="padding: 0.75rem;"></button>
+            <div class="alert alert-${alertType} alert-dismissible fade show py-2 px-3 pe-5 small mb-0 d-flex align-items-center" role="alert">
+                <i class="bi ${icon} me-2 flex-shrink-0"></i>
+                <span class="text-break-safe">${escapeHtml(message)}</span>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         `;
     }
@@ -279,31 +358,45 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function renderItemCard(item) {
         const mediaHtml = item.image_url
-            ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}" class="w-100 border-bottom" style="height: 170px; object-fit: cover;">`
-            : `<div class="w-100 bg-light border-bottom d-flex flex-column align-items-center justify-content-center text-muted" style="height: 170px;">
+            ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}" class="w-100 border-bottom rounded-top" style="height: 170px; object-fit: cover;">`
+            : `<div class="w-100 bg-light border-bottom rounded-top d-flex flex-column align-items-center justify-content-center text-muted" style="height: 170px;">
                     <i class="bi bi-image fs-2 opacity-50"></i>
                     <span class="small mt-1">No photo uploaded</span>
                </div>`;
 
         const markReturnedBtn = item.status !== "RETURNED"
-            ? `<button type="button" class="btn btn-outline-success btn-sm btn-mark-returned" data-item-id="${item.id}" data-tracking-code="${escapeHtml(item.tracking_code)}">
+            ? `<button type="button" class="btn btn-outline-success btn-sm flex-grow-1 btn-mark-returned" data-item-id="${item.id}" data-tracking-code="${escapeHtml(item.tracking_code)}">
                     <i class="bi bi-check2-circle me-1"></i>Mark Returned
                </button>`
             : "";
 
+        const manageMenuItems = item.can_manage
+            ? `<li>
+                    <a class="dropdown-item" href="${escapeHtml(item.edit_url)}">
+                        <i class="bi bi-pencil-square"></i>Edit Item
+                    </a>
+               </li>
+               <li><hr class="dropdown-divider my-1"></li>
+               <li>
+                    <a class="dropdown-item text-danger" href="${escapeHtml(item.delete_url)}">
+                        <i class="bi bi-trash"></i>Delete Item
+                    </a>
+               </li>`
+            : "";
+
         return `
             <div class="col-12 col-md-6 col-lg-4" data-item-card="${item.id}">
-                <div class="portal-card h-100 d-flex flex-column overflow-hidden">
+                <div class="portal-card h-100 d-flex flex-column">
                     ${mediaHtml}
                     <div class="p-3 d-flex flex-column flex-grow-1">
-                        <div class="d-flex justify-content-between align-items-center mb-2 gap-1">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-1">
                             <code class="small">${escapeHtml(item.tracking_code)}</code>
-                            <div class="d-flex gap-1">
+                            <div class="d-flex flex-wrap gap-1">
                                 ${renderReportTypeBadge(item.report_type)}
                                 ${renderStatusBadge(item.status, item.status_display)}
                             </div>
                         </div>
-                        <h2 class="h6 fw-semibold mb-1" style="color: var(--ua-navy);">
+                        <h2 class="h6 fw-semibold mb-1 text-break-safe" style="color: var(--ua-navy);">
                             <a href="${escapeHtml(item.detail_url)}" class="text-decoration-none" style="color: inherit;">
                                 ${escapeHtml(item.title)}
                             </a>
@@ -311,14 +404,27 @@ document.addEventListener("DOMContentLoaded", function () {
                         <div class="small text-muted mb-2">
                             <i class="bi bi-tag me-1"></i>${escapeHtml(item.category_name)}
                         </div>
-                        <p class="small text-secondary mb-3 flex-grow-1">
+                        <p class="small text-secondary mb-3 flex-grow-1 text-break-safe">
                             ${escapeHtml(truncateText(item.description, 105))}
                         </p>
-                        <div class="border-top pt-2 mt-auto d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
-                            <span><i class="bi bi-geo-alt me-1"></i>${escapeHtml(item.location)}</span>
-                            <div class="d-flex gap-1">
+                        <div class="border-top pt-2 mt-auto d-flex flex-column gap-2 small text-muted">
+                            <div><i class="bi bi-geo-alt me-1"></i>${escapeHtml(item.location)}</div>
+                            <div class="d-flex flex-wrap gap-2">
                                 ${markReturnedBtn}
-                                <a href="${escapeHtml(item.detail_url)}" class="btn btn-outline-secondary btn-sm">Details</a>
+                                <a href="${escapeHtml(item.detail_url)}" class="btn btn-outline-secondary btn-sm flex-grow-1">Details</a>
+                                <div class="dropdown">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end ua-dropdown-menu">
+                                        <li>
+                                            <a class="dropdown-item" href="${escapeHtml(item.detail_url)}">
+                                                <i class="bi bi-qr-code"></i>View Details &amp; QR
+                                            </a>
+                                        </li>
+                                        ${manageMenuItems}
+                                    </ul>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -378,7 +484,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 gridWrapper.innerHTML = `<div class="row g-3" id="items-grid">${data.items.map(renderItemCard).join("")}</div>`;
             } else {
                 gridWrapper.innerHTML = `
-                    <div class="portal-card p-5 text-center">
+                    <div class="portal-card p-4 p-sm-5 text-center">
                         <i class="bi bi-inbox fs-1 text-muted opacity-50"></i>
                         <h2 class="h6 fw-semibold mt-3 mb-1" style="color: var(--ua-navy);">No matching items found</h2>
                         <p class="text-muted small mb-3">Try adjusting or clearing your search and filter criteria.</p>
@@ -422,6 +528,15 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     clearBtn.addEventListener("click", resetFilters);
+
+    // Quick Filter Dropdown items
+    document.querySelectorAll(".js-quick-filter").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            statusSelect.value = btn.dataset.status || "";
+            reportTypeSelect.value = btn.dataset.reportType || "";
+            fetchAndRenderItems();
+        });
+    });
 
     // Event delegation for asynchronous "Mark Returned" button
     gridWrapper.addEventListener("click", async function (e) {

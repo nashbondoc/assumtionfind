@@ -4,6 +4,22 @@ from . import api_views, views
 
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
+    path('admin-dashboard/', views.admin_dashboard, name='admin_dashboard'),
+    path(
+        'admin-dashboard/items/<int:pk>/action/',
+        views.admin_item_action,
+        name='admin_item_action',
+    ),
+    path(
+        'admin-dashboard/claims/<int:pk>/action/',
+        views.admin_claim_action,
+        name='admin_claim_action',
+    ),
+    path(
+        'admin-dashboard/users/<int:pk>/role/',
+        views.admin_user_role_update,
+        name='admin_user_role_update',
+    ),
     path('items/', views.item_list, name='item_list'),
     path('items/create/', views.item_create, name='item_create'),
     path('items/<int:pk>/', views.item_detail, name='item_detail'),

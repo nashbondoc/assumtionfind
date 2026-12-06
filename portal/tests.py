@@ -3,11 +3,11 @@ import json
 from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Category, ClaimRequest, LostFoundItem
+from .models import AdminAuditLog, Category, ClaimRequest, LostFoundItem
 
 
 class AuthenticationTests(TestCase):
@@ -492,3 +492,200 @@ class RestApiTests(TestCase):
         self.assertIn('X-CSRFToken', html)
         self.assertIn('btn-mark-returned', html)
         self.assertIn('Mark Returned', html)
+
+
+class AdminDashboardTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='admin',
+            password='Admin@2026',
+            email='admin@ua.edu.ph',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.student = User.objects.create_user(
+            username='student1',
+            password='student123',
+            email='student1@ua.edu.ph',
+        )
+        self.electronics = Category.objects.create(name='Electronics')
+        self.bags = Category.objects.create(name='Bags & Wallets')
+
+        self.found_item = LostFoundItem.objects.create(
+            title='Black Power Bank',
+            category=self.electronics,
+            report_type=LostFoundItem.REPORT_TYPE_FOUND,
+            status=LostFoundItem.STATUS_UNCLAIMED,
+            location='UA Library',
+            date_reported=timezone.localdate(),
+            description='Found on table 4 near the entrance.',
+            verification_hint='Sticker on bottom corner',
+            reported_by=self.student,
+        )
+        self.lost_item = LostFoundItem.objects.create(
+            title='Brown Leather Wallet',
+            category=self.bags,
+            report_type=LostFoundItem.REPORT_TYPE_LOST,
+            status=LostFoundItem.STATUS_PENDING,
+            location='Main Canteen',
+            date_reported=timezone.localdate(),
+            description='Lost near the cashier line.',
+            verification_hint='Cards inside wallet',
+            reported_by=self.student,
+        )
+        self.claim = ClaimRequest.objects.create(
+            item=self.lost_item,
+            claimant=self.student,
+            proof_description='Contains my UA student ID and library card.',
+        )
+
+    def test_admin_dashboard_requires_login_and_staff(self):
+        # Unauthenticated -> 302 login
+        r_anon = self.client.get(reverse('admin_dashboard'))
+        self.assertEqual(r_anon.status_code, 302)
+        self.assertIn('/login/', r_anon['Location'])
+
+        # Regular student -> 403 Forbidden
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse('admin_dashboard')).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse('admin_item_action', args=[self.found_item.pk]),
+                {'action': 'verify'},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('admin_claim_action', args=[self.claim.pk]),
+                {'action': 'approve'},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('admin_user_role_update', args=[self.student.pk]),
+                {'role': 'staff'},
+            ).status_code,
+            403,
+        )
+
+    def test_admin_dashboard_kpis_and_master_filters(self):
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse('admin_dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['total_lost_items'], 1)
+        self.assertEqual(resp.context['total_found_items'], 1)
+        self.assertEqual(resp.context['pending_item_reports_count'], 2)
+        self.assertEqual(resp.context['pending_claims_count'], 1)
+        self.assertEqual(resp.context['pending_total_count'], 3)
+        self.assertEqual(resp.context['resolved_items_count'], 0)
+
+        filtered = self.client.get(
+            reverse('admin_dashboard'),
+            {'q': 'Power Bank', 'status': 'UNCLAIMED', 'category': self.electronics.pk},
+        )
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(len(filtered.context['master_items']), 1)
+        self.assertEqual(filtered.context['master_items'][0].pk, self.found_item.pk)
+
+    def test_admin_item_verify_reject_and_release_with_audit_log(self):
+        self.client.force_login(self.admin)
+
+        # Verify
+        self.client.post(
+            reverse('admin_item_action', args=[self.found_item.pk]),
+            {'action': 'verify', 'remarks': 'Checked at Guardhouse.'},
+        )
+        self.found_item.refresh_from_db()
+        self.assertEqual(self.found_item.verification_status, LostFoundItem.VERIFICATION_VERIFIED)
+        self.assertEqual(self.found_item.admin_remarks, 'Checked at Guardhouse.')
+
+        # Reject with remarks
+        self.client.post(
+            reverse('admin_item_action', args=[self.found_item.pk]),
+            {'action': 'reject', 'remarks': 'Duplicate report.'},
+        )
+        self.found_item.refresh_from_db()
+        self.assertEqual(self.found_item.verification_status, LostFoundItem.VERIFICATION_REJECTED)
+        self.assertEqual(self.found_item.admin_remarks, 'Duplicate report.')
+
+        # Mark as Claimed / Released
+        self.client.post(
+            reverse('admin_item_action', args=[self.found_item.pk]),
+            {'action': 'release', 'remarks': 'Released with signed logbook.'},
+        )
+        self.found_item.refresh_from_db()
+        self.assertEqual(self.found_item.status, LostFoundItem.STATUS_RETURNED)
+        self.assertEqual(self.found_item.verification_status, LostFoundItem.VERIFICATION_VERIFIED)
+        self.assertEqual(AdminAuditLog.objects.count(), 3)
+
+    def test_admin_claim_approve_and_reject_with_audit_log(self):
+        self.client.force_login(self.admin)
+
+        # Reject with remarks -> reverts item to UNCLAIMED
+        self.client.post(
+            reverse('admin_claim_action', args=[self.claim.pk]),
+            {'action': 'reject', 'remarks': 'ID number did not match.'},
+        )
+        self.claim.refresh_from_db()
+        self.lost_item.refresh_from_db()
+        self.assertEqual(self.claim.status, ClaimRequest.STATUS_REJECTED)
+        self.assertEqual(self.claim.admin_remarks, 'ID number did not match.')
+        self.assertEqual(self.lost_item.status, LostFoundItem.STATUS_UNCLAIMED)
+
+        # New claim approved -> marks item RETURNED & VERIFIED
+        claim2 = ClaimRequest.objects.create(
+            item=self.found_item,
+            claimant=self.student,
+            proof_description='Confirmed serial number and UA sticker.',
+        )
+        self.client.post(
+            reverse('admin_claim_action', args=[claim2.pk]),
+            {'action': 'approve', 'remarks': 'Verified at OSA desk.'},
+        )
+        claim2.refresh_from_db()
+        self.found_item.refresh_from_db()
+        self.assertEqual(claim2.status, ClaimRequest.STATUS_APPROVED)
+        self.assertEqual(self.found_item.status, LostFoundItem.STATUS_RETURNED)
+        self.assertEqual(self.found_item.verification_status, LostFoundItem.VERIFICATION_VERIFIED)
+        self.assertTrue(
+            AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_CLAIM_APPROVED).exists()
+        )
+
+    def test_admin_user_role_management_and_self_demotion_guard(self):
+        self.client.force_login(self.admin)
+
+        # Promote student1 to staff
+        self.client.post(
+            reverse('admin_user_role_update', args=[self.student.pk]),
+            {'role': 'staff'},
+        )
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.is_staff)
+        self.assertFalse(self.student.is_superuser)
+        self.assertTrue(
+            AdminAuditLog.objects.filter(
+                action=AdminAuditLog.ACTION_USER_ROLE_UPDATED,
+                target_label='student1',
+            ).exists()
+        )
+
+        # Cannot self-demote
+        self.client.post(
+            reverse('admin_user_role_update', args=[self.admin.pk]),
+            {'role': 'student'},
+        )
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_staff)
+
+    @override_settings(
+        SUPABASE_URL='https://wboeabutwqahgahbtrmc.supabase.co',
+        SUPABASE_BUCKET='item-evidence',
+    )
+    def test_supabase_evidence_url_helper(self):
+        self.found_item.image.name = 'items/sample-evidence.jpg'
+        self.assertEqual(
+            self.found_item.get_evidence_url(),
+            'https://wboeabutwqahgahbtrmc.supabase.co/storage/v1/object/public/item-evidence/items/sample-evidence.jpg',
+        )
